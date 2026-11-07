@@ -1,0 +1,40 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build output and framework caches
+.next/
+dist/
+build/
+out/
+.turbo/
+*.tsbuildinfo
+
+# Tests
+coverage/
+
+# Local environment files (the example is intentionally committed)
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+pnpm-debug.log*
+npm-debug.log*
+
+# Hosting and tooling
+.vercel/
+.idea/
+.vscode/
+
+# OS and temporary files
+.DS_Store
+Thumbs.db
+*.tmp
+*.temp
+*.swp
+*~
+
+# Generated Prisma client, if configured locally later
+generated/

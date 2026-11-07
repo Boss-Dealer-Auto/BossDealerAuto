@@ -1,0 +1,31 @@
+{
+  "name": "boss-dealer-autos",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Boss Dealer Autos web and API monorepo",
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "packageManager": "pnpm@11.25.0",
+  "scripts": {
+    "dev": "pnpm --parallel --filter web --filter api dev",
+    "lint": "eslint apps packages --max-warnings=0",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "test:ci": "pnpm -r --if-present test:ci",
+    "build": "pnpm -r --if-present build"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "@types/node": "^24.0.0",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "16.4.5",
+    "eslint-plugin-unused-imports": "^4.4.1",
+    "globals": "^17.3.0",
+    "prettier": "^3.9.0",
+    "typescript": "^6.0.2",
+    "typescript-eslint": "^8.56.1",
+    "vitest": "^4.1.2"
+  }
+}
