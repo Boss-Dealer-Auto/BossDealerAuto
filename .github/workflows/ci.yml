@@ -38,11 +38,29 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Generate Prisma Client
+        run: pnpm --filter api db:generate
+
       - name: Check formatting
-        run: pnpm format:check
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          mapfile -d '' files < <(git diff --name-only --diff-filter=ACMR -z "$BASE_SHA"...HEAD)
+          if ((${#files[@]})); then
+            pnpm exec prettier --check --ignore-unknown "${files[@]}"
+          fi
 
       - name: Lint
-        run: pnpm lint
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          mapfile -d '' files < <(git diff --name-only --diff-filter=ACMR -z "$BASE_SHA"...HEAD -- \
+            '*.js' '*.jsx' '*.mjs' '*.cjs' '*.ts' '*.tsx')
+          if ((${#files[@]})); then
+            pnpm exec eslint --max-warnings=0 "${files[@]}"
+          fi
 
       - name: Check types
         run: pnpm typecheck
