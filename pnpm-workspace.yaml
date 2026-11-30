@@ -2,6 +2,15 @@ packages:
   - 'apps/*'
   - 'packages/*'
 
+allowBuilds:
+  '@prisma/engines': true
+  '@scarf/scarf': false
+  esbuild: true
+  prisma: true
+
+minimumReleaseAgeExclude:
+  - libphonenumber-js@1.13.17
+
 onlyBuiltDependencies:
   - '@nestjs/core'
   - 'sharp'

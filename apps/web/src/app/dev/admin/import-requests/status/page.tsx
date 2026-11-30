@@ -1,0 +1,1 @@
+import { ImportRecord } from "@/components/admin/import-record"; export default async function Page({ searchParams }: { searchParams: Promise<{ id?: string }> }) { const { id } = await searchParams; return <ImportRecord id={id} mode="status" />; }

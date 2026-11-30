@@ -1,0 +1,1 @@
+import { SellReview } from "@/components/admin/sell-review"; export default async function Page({ searchParams }: { searchParams: Promise<{ id?: string }> }) { const { id } = await searchParams; return <SellReview id={id} />; }

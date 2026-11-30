@@ -1,0 +1,505 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum VehicleStatus {
+  DRAFT
+  AVAILABLE
+  RESERVED
+  SOLD
+  ARCHIVED
+}
+
+enum LeadStatus {
+  NEW
+  CONTACTED
+  NEGOTIATING
+  WON
+  LOST
+}
+
+enum SellRequestStatus {
+  SUBMITTED
+  UNDER_REVIEW
+  INSPECTION_REQUIRED
+  OFFER_MADE
+  ACCEPTED
+  REJECTED
+  COMPLETED
+}
+
+enum ImportRequestStatus {
+  SUBMITTED
+  UNDER_REVIEW
+  SOURCING
+  VEHICLE_FOUND
+  CUSTOMER_APPROVAL
+  PAYMENT_PURCHASE
+  SHIPPING
+  CLEARING
+  READY_FOR_COLLECTION
+  DELIVERED
+}
+
+enum BlogPostStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+model Vehicle {
+  id           String         @id @default(uuid()) @db.Uuid
+  slug         String         @unique @db.VarChar(180)
+  make         String         @db.VarChar(100)
+  model        String         @db.VarChar(100)
+  trim         String?        @db.VarChar(100)
+  year         Int
+  price        Decimal        @db.Decimal(15, 2)
+  currency     String         @default("NGN") @db.VarChar(3)
+  mileage      Int?
+  condition    String?        @db.VarChar(60)
+  transmission String?        @db.VarChar(60)
+  fuelType     String?        @map("fuel_type") @db.VarChar(60)
+  engine       String?        @db.VarChar(100)
+  colour       String?        @db.VarChar(60)
+  vin          String?        @db.VarChar(40)
+  location     String?        @db.VarChar(160)
+  description  String?        @db.Text
+  features     Json?
+  status       VehicleStatus  @default(DRAFT)
+  isPublished  Boolean        @default(false) @map("is_published")
+  isFeatured   Boolean        @default(false) @map("is_featured")
+  createdById  String?        @map("created_by_id") @db.Uuid
+  createdAt    DateTime       @default(now()) @map("created_at")
+  updatedAt    DateTime       @updatedAt @map("updated_at")
+  createdBy    AdminUser?     @relation("VehicleCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  images       VehicleImage[]
+  leads        Lead[]
+
+  @@index([status, isPublished])
+  @@index([make, model, year])
+  @@index([price])
+  @@index([location])
+  @@map("vehicles")
+}
+
+model VehicleImage {
+  id                 String   @id @default(uuid()) @db.Uuid
+  vehicleId          String   @map("vehicle_id") @db.Uuid
+  url                String   @db.Text
+  cloudinaryPublicId String   @map("cloudinary_public_id") @db.VarChar(255)
+  sortOrder          Int      @default(0) @map("sort_order")
+  createdAt          DateTime @default(now()) @map("created_at")
+  vehicle            Vehicle  @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+
+  @@unique([vehicleId, sortOrder])
+  @@unique([cloudinaryPublicId])
+  @@map("vehicle_images")
+}
+
+model Lead {
+  id        String     @id @default(uuid()) @db.Uuid
+  vehicleId String?    @map("vehicle_id") @db.Uuid
+  fullName  String     @map("full_name") @db.VarChar(180)
+  phone     String     @db.VarChar(40)
+  email     String?    @db.VarChar(254)
+  source    String?    @db.VarChar(100)
+  message   String?    @db.Text
+  status    LeadStatus @default(NEW)
+  createdAt DateTime   @default(now()) @map("created_at")
+  updatedAt DateTime   @updatedAt @map("updated_at")
+  vehicle   Vehicle?   @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+
+  @@index([vehicleId])
+  @@index([status, createdAt])
+  @@map("leads")
+}
+
+model SellRequest {
+  id                String                @id @default(uuid()) @db.Uuid
+  reference         String                @unique @db.VarChar(40)
+  sellerName        String                @map("seller_name") @db.VarChar(180)
+  sellerPhone       String                @map("seller_phone") @db.VarChar(40)
+  sellerEmail       String?               @map("seller_email") @db.VarChar(254)
+  sellerLocation    String?               @map("seller_location") @db.VarChar(160)
+  make              String                @db.VarChar(100)
+  model             String                @db.VarChar(100)
+  trim              String?               @db.VarChar(100)
+  year              Int
+  mileage           Int?
+  transmission      String?               @db.VarChar(60)
+  fuelType          String?               @map("fuel_type") @db.VarChar(60)
+  colour            String?               @db.VarChar(60)
+  condition         String?               @db.VarChar(60)
+  isRegisteredOwner Boolean               @map("is_registered_owner")
+  ownerRelationship String?               @map("owner_relationship") @db.VarChar(160)
+  expectedPrice     Decimal?              @map("expected_price") @db.Decimal(15, 2)
+  offerPrice        Decimal?              @map("offer_price") @db.Decimal(15, 2)
+  description       String?               @db.Text
+  internalNotes     String?               @map("internal_notes") @db.Text
+  status            SellRequestStatus     @default(SUBMITTED)
+  createdAt         DateTime              @default(now()) @map("created_at")
+  updatedAt         DateTime              @updatedAt @map("updated_at")
+  images            SellRequestImage[]
+  documents         SellRequestDocument[]
+  history           SellRequestActivity[]
+
+  @@index([status, createdAt])
+  @@map("sell_requests")
+}
+
+model SellRequestActivity {
+  id            String             @id @default(uuid()) @db.Uuid
+  sellRequestId String             @map("sell_request_id") @db.Uuid
+  actorId       String?            @map("actor_id") @db.Uuid
+  kind          String             @db.VarChar(20)
+  fromStatus    SellRequestStatus? @map("from_status")
+  toStatus      SellRequestStatus? @map("to_status")
+  note          String             @db.Text
+  createdAt     DateTime           @default(now()) @map("created_at")
+  sellRequest   SellRequest        @relation(fields: [sellRequestId], references: [id], onDelete: Cascade)
+  actor         AdminUser?         @relation("SellActivityActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([sellRequestId, createdAt])
+  @@map("sell_request_activities")
+}
+
+model SellRequestImage {
+  id                 String      @id @default(uuid()) @db.Uuid
+  sellRequestId      String      @map("sell_request_id") @db.Uuid
+  url                String      @db.Text
+  cloudinaryPublicId String      @map("cloudinary_public_id") @db.VarChar(255)
+  sortOrder          Int         @default(0) @map("sort_order")
+  sellRequest        SellRequest @relation(fields: [sellRequestId], references: [id], onDelete: Cascade)
+
+  @@unique([sellRequestId, sortOrder])
+  @@unique([cloudinaryPublicId])
+  @@map("sell_request_images")
+}
+
+model DocumentType {
+  id        String                @id @default(uuid()) @db.Uuid
+  code      String                @unique @db.VarChar(80)
+  label     String                @db.VarChar(180)
+  documents SellRequestDocument[]
+
+  @@map("document_types")
+}
+
+model SellRequestDocument {
+  sellRequestId  String       @map("sell_request_id") @db.Uuid
+  documentTypeId String       @map("document_type_id") @db.Uuid
+  isAvailable    Boolean      @default(false) @map("is_available")
+  sellRequest    SellRequest  @relation(fields: [sellRequestId], references: [id], onDelete: Cascade)
+  documentType   DocumentType @relation(fields: [documentTypeId], references: [id], onDelete: Restrict)
+
+  @@id([sellRequestId, documentTypeId])
+  @@map("sell_request_documents")
+}
+
+model ImportRequest {
+  id                String                @id @default(uuid()) @db.Uuid
+  reference         String                @unique @db.VarChar(40)
+  customerName      String                @map("customer_name") @db.VarChar(180)
+  phone             String                @db.VarChar(40)
+  email             String?               @db.VarChar(254)
+  location          String?               @db.VarChar(160)
+  preferredMake     String                @map("preferred_make") @db.VarChar(100)
+  preferredModel    String?               @map("preferred_model") @db.VarChar(100)
+  yearMin           Int?                  @map("year_min")
+  yearMax           Int?                  @map("year_max")
+  condition         String?               @db.VarChar(60)
+  budgetMin         Decimal?              @map("budget_min") @db.Decimal(15, 2)
+  budgetMax         Decimal?              @map("budget_max") @db.Decimal(15, 2)
+  currency          String                @default("NGN") @db.VarChar(3)
+  preferredColour   String?               @map("preferred_colour") @db.VarChar(60)
+  mileagePreference Int?                  @map("mileage_preference")
+  preferredCountry  String?               @map("preferred_country") @db.VarChar(100)
+  notes             String?               @db.Text
+  status            ImportRequestStatus   @default(SUBMITTED)
+  assignedToId      String?               @map("assigned_to_id") @db.Uuid
+  assignedTo        AdminUser?            @relation("ImportRequestOwner", fields: [assignedToId], references: [id], onDelete: SetNull)
+  assignments       ImportAssignment[]
+  createdAt         DateTime              @default(now()) @map("created_at")
+  updatedAt         DateTime              @updatedAt @map("updated_at")
+  history           ImportStatusHistory[]
+
+  @@index([status, createdAt])
+  @@index([assignedToId, createdAt])
+  @@map("import_requests")
+}
+
+model ImportAssignment {
+  id              String        @id @default(uuid()) @db.Uuid
+  importRequestId String        @map("import_request_id") @db.Uuid
+  fromUserId      String?       @map("from_user_id") @db.Uuid
+  toUserId        String        @map("to_user_id") @db.Uuid
+  assignedById    String?       @map("assigned_by_id") @db.Uuid
+  note            String        @db.Text
+  createdAt       DateTime      @default(now()) @map("created_at")
+  importRequest   ImportRequest @relation(fields: [importRequestId], references: [id], onDelete: Restrict)
+  fromUser        AdminUser?    @relation("ImportAssignmentFrom", fields: [fromUserId], references: [id], onDelete: SetNull)
+  toUser          AdminUser     @relation("ImportAssignmentTo", fields: [toUserId], references: [id], onDelete: Restrict)
+  assignedBy      AdminUser?    @relation("ImportAssignmentActor", fields: [assignedById], references: [id], onDelete: SetNull)
+
+  @@index([importRequestId, createdAt])
+  @@map("import_assignments")
+}
+
+model ImportStatusHistory {
+  id              String               @id @default(uuid()) @db.Uuid
+  importRequestId String               @map("import_request_id") @db.Uuid
+  fromStatus      ImportRequestStatus? @map("from_status")
+  toStatus        ImportRequestStatus  @map("to_status")
+  changedById     String?              @map("changed_by_id") @db.Uuid
+  note            String?              @db.Text
+  createdAt       DateTime             @default(now()) @map("created_at")
+  importRequest   ImportRequest        @relation(fields: [importRequestId], references: [id], onDelete: Restrict)
+  changedBy       AdminUser?           @relation("ImportStatusActor", fields: [changedById], references: [id], onDelete: SetNull)
+
+  @@index([importRequestId, createdAt])
+  @@map("import_status_history")
+}
+
+model BlogCategory {
+  id    String     @id @default(uuid()) @db.Uuid
+  name  String     @db.VarChar(120)
+  slug  String     @unique @db.VarChar(140)
+  posts BlogPost[]
+
+  @@map("blog_categories")
+}
+
+model BlogPost {
+  id               String         @id @default(uuid()) @db.Uuid
+  title            String         @db.VarChar(240)
+  slug             String         @unique @db.VarChar(260)
+  excerpt          String?        @db.Text
+  content          String?        @db.Text
+  featuredImageUrl String?        @map("featured_image_url") @db.Text
+  categoryId       String?        @map("category_id") @db.Uuid
+  authorId         String?        @map("author_id") @db.Uuid
+  seoTitle         String?        @map("seo_title") @db.VarChar(240)
+  metaDescription  String?        @map("meta_description") @db.VarChar(500)
+  status           BlogPostStatus @default(DRAFT)
+  publishedAt      DateTime?      @map("published_at")
+  createdAt        DateTime       @default(now()) @map("created_at")
+  updatedAt        DateTime       @updatedAt @map("updated_at")
+  category         BlogCategory?  @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  author           AdminUser?     @relation("BlogAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([status, publishedAt])
+  @@map("blog_posts")
+}
+
+model AdminUser {
+  id             String                @id @default(uuid()) @db.Uuid
+  fullName       String                @map("full_name") @db.VarChar(180)
+  email          String                @unique @db.VarChar(254)
+  passwordHash   String                @map("password_hash") @db.Text
+  isActive       Boolean               @default(true) @map("is_active")
+  createdAt      DateTime              @default(now()) @map("created_at")
+  updatedAt      DateTime              @updatedAt @map("updated_at")
+  roles          AdminUserRole[]
+  sessions       AdminSession[]
+  vehicles       Vehicle[]             @relation("VehicleCreator")
+  blogPosts      BlogPost[]            @relation("BlogAuthor")
+  importChanges  ImportStatusHistory[] @relation("ImportStatusActor")
+  sellActivities SellRequestActivity[] @relation("SellActivityActor")
+  ownedImportRequests ImportRequest[] @relation("ImportRequestOwner")
+  importAssignmentsFrom ImportAssignment[] @relation("ImportAssignmentFrom")
+  importAssignmentsTo ImportAssignment[] @relation("ImportAssignmentTo")
+  importAssignmentsMade ImportAssignment[] @relation("ImportAssignmentActor")
+  auditLogs      AuditLog[]            @relation("AuditActor")
+  settingChanges PlatformSetting[]     @relation("SettingUpdater")
+  sentInvitations AdminInvitation[]    @relation("InvitationSender")
+  totpSecretEncrypted String? @map("totp_secret_encrypted") @db.Text
+  pendingTotpEncrypted String? @map("pending_totp_encrypted") @db.Text
+  pendingTotpCreatedAt DateTime? @map("pending_totp_created_at")
+  lastTotpStep BigInt? @map("last_totp_step")
+  mfaEnrolledAt DateTime? @map("mfa_enrolled_at")
+    mfaMethod String @default("TOTP") @map("mfa_method") @db.VarChar(10)
+  challenges AdminChallenge[]
+    emailCodes AdminEmailCode[]
+  recoveryCodes AdminRecoveryCode[]
+  passwordResets AdminPasswordReset[]
+
+  @@map("admin_users")
+}
+
+model AdminChallenge {
+  id String @id @default(uuid()) @db.Uuid
+  adminUserId String @map("admin_user_id") @db.Uuid
+  tokenHash String @unique @map("token_hash") @db.VarChar(64)
+  purpose String @db.VarChar(30)
+  attempts Int @default(0)
+  expiresAt DateTime @map("expires_at")
+  consumedAt DateTime? @map("consumed_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  adminUser AdminUser @relation(fields: [adminUserId], references: [id], onDelete: Cascade)
+  @@index([adminUserId, expiresAt])
+  @@map("admin_challenges")
+}
+
+model AdminEmailCode {
+    id String @id @default(uuid()) @db.Uuid
+    adminUserId String @map("admin_user_id") @db.Uuid
+    challengeId String? @map("challenge_id") @db.Uuid
+    purpose String @db.VarChar(30)
+    codeHash String @map("code_hash") @db.VarChar(64)
+    attempts Int @default(0)
+    expiresAt DateTime @map("expires_at")
+    consumedAt DateTime? @map("consumed_at")
+    createdAt DateTime @default(now()) @map("created_at")
+    adminUser AdminUser @relation(fields: [adminUserId], references: [id], onDelete: Cascade)
+    @@index([adminUserId, purpose, expiresAt])
+    @@index([challengeId, purpose, expiresAt])
+    @@map("admin_email_codes")
+}
+
+model AdminRecoveryCode {
+  id String @id @default(uuid()) @db.Uuid
+  adminUserId String @map("admin_user_id") @db.Uuid
+  codeHash String @unique @map("code_hash") @db.VarChar(64)
+  consumedAt DateTime? @map("consumed_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  adminUser AdminUser @relation(fields: [adminUserId], references: [id], onDelete: Cascade)
+  @@index([adminUserId, consumedAt])
+  @@map("admin_recovery_codes")
+}
+
+model AdminPasswordReset {
+  id String @id @default(uuid()) @db.Uuid
+  adminUserId String @map("admin_user_id") @db.Uuid
+  tokenHash String @unique @map("token_hash") @db.VarChar(64)
+  expiresAt DateTime @map("expires_at")
+  consumedAt DateTime? @map("consumed_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  adminUser AdminUser @relation(fields: [adminUserId], references: [id], onDelete: Cascade)
+  @@index([adminUserId, expiresAt])
+  @@map("admin_password_resets")
+}
+
+model AdminRateEvent {
+  id String @id @default(uuid()) @db.Uuid
+  keyHash String @map("key_hash") @db.VarChar(64)
+  createdAt DateTime @default(now()) @map("created_at")
+  @@index([keyHash, createdAt])
+  @@map("admin_rate_events")
+}
+
+model AdminRateBucket {
+  id String @id @default(uuid()) @db.Uuid
+  keyHash String @map("key_hash") @db.VarChar(64)
+  windowStart DateTime @map("window_start")
+  count Int @default(0)
+  @@unique([keyHash, windowStart])
+  @@map("admin_rate_buckets")
+}
+
+model AdminInvitation {
+  id          String    @id @default(uuid()) @db.Uuid
+  fullName    String    @map("full_name") @db.VarChar(180)
+  email       String    @db.VarChar(254)
+  roleId      String    @map("role_id") @db.Uuid
+  tokenHash   String    @unique @map("token_hash") @db.VarChar(64)
+  invitedById String    @map("invited_by_id") @db.Uuid
+  expiresAt   DateTime  @map("expires_at")
+  acceptedAt  DateTime? @map("accepted_at")
+  revokedAt   DateTime? @map("revoked_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  role        Role      @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  invitedBy   AdminUser @relation("InvitationSender", fields: [invitedById], references: [id], onDelete: Restrict)
+
+  @@index([email, acceptedAt, revokedAt])
+  @@map("admin_invitations")
+}
+
+model Role {
+  id          String           @id @default(uuid()) @db.Uuid
+  code        String           @unique @db.VarChar(80)
+  name        String           @db.VarChar(120)
+  users       AdminUserRole[]
+  permissions RolePermission[]
+  invitations AdminInvitation[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id          String           @id @default(uuid()) @db.Uuid
+  code        String           @unique @db.VarChar(120)
+  description String?          @db.Text
+  roles       RolePermission[]
+
+  @@map("permissions")
+}
+
+model AdminUserRole {
+  adminUserId String    @map("admin_user_id") @db.Uuid
+  roleId      String    @map("role_id") @db.Uuid
+  adminUser   AdminUser @relation(fields: [adminUserId], references: [id], onDelete: Cascade)
+  role        Role      @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([adminUserId, roleId])
+  @@map("admin_user_roles")
+}
+
+model RolePermission {
+  roleId       String     @map("role_id") @db.Uuid
+  permissionId String     @map("permission_id") @db.Uuid
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model AdminSession {
+  id          String    @id @default(uuid()) @db.Uuid
+  adminUserId String    @map("admin_user_id") @db.Uuid
+  tokenHash   String    @unique @map("token_hash") @db.VarChar(128)
+  expiresAt   DateTime  @map("expires_at")
+  revokedAt   DateTime? @map("revoked_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  adminUser   AdminUser @relation(fields: [adminUserId], references: [id], onDelete: Cascade)
+
+  @@index([adminUserId, expiresAt])
+  @@map("admin_sessions")
+}
+
+model AuditLog {
+  id         String     @id @default(uuid()) @db.Uuid
+  actorId    String?    @map("actor_id") @db.Uuid
+  action     String     @db.VarChar(120)
+  entityType String     @map("entity_type") @db.VarChar(100)
+  entityId   String?    @map("entity_id") @db.Uuid
+  oldValues  Json?      @map("old_values")
+  newValues  Json?      @map("new_values")
+  createdAt  DateTime   @default(now()) @map("created_at")
+  actor      AdminUser? @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+model PlatformSetting {
+  key         String     @id @db.VarChar(120)
+  value       Json
+  updatedById String?    @map("updated_by_id") @db.Uuid
+  updatedAt   DateTime   @updatedAt @map("updated_at")
+  updatedBy   AdminUser? @relation("SettingUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@map("platform_settings")
+}
