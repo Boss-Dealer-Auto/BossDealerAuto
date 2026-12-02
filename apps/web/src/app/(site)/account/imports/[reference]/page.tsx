@@ -1,0 +1,28 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useParams, useRouter } from 'next/navigation';
+import { ArrowLeft, CheckCircle2, Clock3 } from 'lucide-react';
+import { customerRequest, customerToken } from '@/lib/customer-account';
+
+type ImportItem = { reference: string; preferredMake: string; preferredModel: string | null; yearMin: number | null; yearMax: number | null; condition: string | null; budgetMin: string | null; budgetMax: string | null; currency: string; preferredColour: string | null; mileagePreference: number | null; preferredCountry: string | null; location: string | null; notes: string | null; status: string; createdAt: string; updatedAt: string; history: { toStatus: string; createdAt: string }[] };
+const statusNames: Record<string, string> = { SUBMITTED: 'Submitted', UNDER_REVIEW: 'Under review', SOURCING: 'Sourcing', VEHICLE_FOUND: 'Vehicle found', CUSTOMER_APPROVAL: 'Your approval needed', PAYMENT_PURCHASE: 'Purchase in progress', SHIPPING: 'Shipping', CLEARING: 'Clearing', READY_FOR_COLLECTION: 'Ready for collection', DELIVERED: 'Delivered' };
+const amount = (value: string | null) => value ? `₦${Number(value).toLocaleString('en-NG')}` : 'Not specified';
+
+export default function ImportDetail() {
+  const { reference } = useParams<{ reference: string }>();
+  const router = useRouter();
+  const [item, setItem] = useState<ImportItem | null>(null);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    if (!customerToken()) { router.replace('/account/sign-in?next=/account'); return; }
+    let active = true;
+    void customerRequest<ImportItem>(`imports/${encodeURIComponent(reference)}`).then(result => { if (active) setItem(result); }).catch(cause => { if (active) setError(cause instanceof Error ? cause.message : 'Could not load your request'); }).finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [reference, router, revision]);
+  const section = 'rounded-2xl border border-[#dce4f0] bg-white p-5 shadow-sm sm:p-7';
+  return <main className="text-[#10213b]"><Link href="/account#imports" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-[#004cff]"><ArrowLeft size={16}/> Back to my requests</Link>{loading ? <p role="status" className="mt-8">Loading import request…</p> : error || !item ? <div role="alert" className={`${section} mt-6`}><h1 className="text-xl font-bold">Could not open this request</h1><p className="mt-2 text-sm text-[#53627a]">{error || 'Request not found.'}</p><button type="button" onClick={() => { setLoading(true); setError(''); setRevision(value => value + 1); }} className="mt-5 rounded-xl bg-[#004cff] px-5 py-3 text-sm font-bold text-white">Try again</button></div> : <><div className="mt-6 flex flex-wrap items-start justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-[.16em] text-[#004cff]">Import request · {item.reference}</p><h1 className="mt-2 text-3xl font-bold">{item.preferredMake} {item.preferredModel || 'vehicle'}</h1><p className="mt-2 text-sm text-[#53627a]">Submitted {new Date(item.createdAt).toLocaleDateString('en-NG')}</p></div><span className="rounded-full bg-[#edf2ff] px-4 py-2 text-sm font-bold text-[#004cff]">{statusNames[item.status] || item.status}</span></div><div className="mt-7 grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_290px]"><section className={section}><h2 className="text-xl font-bold">Your vehicle brief</h2><dl className="mt-5 grid gap-4 sm:grid-cols-2">{[['Preferred model', item.preferredModel || 'Open to options'], ['Model years', item.yearMin || item.yearMax ? `${item.yearMin || 'Any'}–${item.yearMax || 'Any'}` : 'Any year'], ['Condition', item.condition || 'Open to options'], ['Budget', item.budgetMin || item.budgetMax ? `${amount(item.budgetMin)} – ${amount(item.budgetMax)}` : 'Flexible'], ['Preferred country', item.preferredCountry || 'Not specified'], ['Preferred colour', item.preferredColour || 'Any'], ['Maximum mileage', item.mileagePreference !== null ? `${item.mileagePreference.toLocaleString('en-NG')} km` : 'Not specified'], ['City', item.location || 'Not specified']].map(([label, value]) => <div key={label} className="border-b border-[#e3e9f5] pb-3"><dt className="text-xs text-[#53627a]">{label}</dt><dd className="mt-1 break-words text-sm font-semibold">{value}</dd></div>)}</dl>{item.notes && <div className="mt-5"><h3 className="text-sm font-bold">Your notes</h3><p className="mt-2 whitespace-pre-line text-sm leading-7 text-[#53627a]">{item.notes}</p></div>}</section><aside className={section}><h2 className="flex items-center gap-2 text-lg font-bold"><Clock3 size={19} className="text-[#004cff]"/> Progress</h2><ol className="mt-6 space-y-5">{[{ toStatus: 'SUBMITTED', createdAt: item.createdAt }, ...item.history].filter((entry, index, all) => index === 0 || entry.toStatus !== all[index - 1]?.toStatus).map((entry, index) => <li key={`${entry.createdAt}-${index}`} className="flex gap-3"><CheckCircle2 size={17} className="mt-0.5 shrink-0 text-[#004cff]"/><div><p className="text-sm font-bold">{statusNames[entry.toStatus] || entry.toStatus}</p><p className="mt-1 text-xs text-[#53627a]">{new Date(entry.createdAt).toLocaleDateString('en-NG')}</p></div></li>)}</ol><p className="mt-6 text-xs leading-5 text-[#53627a]">Updates appear here when the team changes your request status. Contact the team to discuss options, pricing and timing.</p><Link href="/contact" className="mt-4 inline-flex text-sm font-semibold text-[#004cff]">Contact our team</Link></aside></div></>}</main>;
+}

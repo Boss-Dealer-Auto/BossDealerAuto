@@ -3,6 +3,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { VehiclesService } from '../vehicles/vehicles.service.js';
 import { LeadStatus, VehicleStatus } from '../generated/prisma/enums.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { CustomersService } from '../customers/customers.service.js';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const statuses = Object.values(LeadStatus);
@@ -24,13 +25,13 @@ function leadId(id: string): string {
 
 @Injectable()
 export class LeadsService {
-  constructor(private readonly db: PrismaService, private readonly vehicles: VehiclesService) {}
+  constructor(private readonly db: PrismaService, private readonly vehicles: VehiclesService, private readonly customers: CustomersService) {}
 
   authorize(header: string | undefined, permission: 'leads.read' | 'leads.manage') {
     return this.vehicles.authorize(header, permission);
   }
 
-  async submit(input: unknown) {
+  async submit(input: unknown, header?: string) {
     const body = bodyObject(input);
     if (Object.keys(body).some(key => !['vehicleId', 'fullName', 'phone', 'email', 'message'].includes(key))) throw new BadRequestException('Unknown enquiry field');
     const vehicleId = requiredText(body.vehicleId, 'vehicleId', 36);
@@ -43,7 +44,9 @@ export class LeadsService {
     const email = body.email === undefined || body.email === null ? null : optionalText(body.email, 'email', 254);
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new BadRequestException('Invalid email address');
     const message = body.message === undefined || body.message === null ? null : optionalText(body.message, 'message', 5000);
-    const lead = await this.db.lead.create({ data: { vehicleId, fullName, phone, email, message, source: 'vehicle_enquiry' } });
+    const session = header ? await this.customers.session(header) : null;
+    if (session && email && email.toLowerCase() !== session.customer.email) throw new BadRequestException('Use your verified account email');
+    const lead = await this.db.lead.create({ data: { vehicleId, fullName, phone, email: session?.customer.email ?? email, message, source: 'vehicle_enquiry', ...(session ? { customerId: session.customer.id } : {}) } });
     return { id: lead.id, status: lead.status, createdAt: lead.createdAt };
   }
 

@@ -14,6 +14,14 @@ function setup(post: Record<string, unknown> = { id, title: 'Test', slug: 'test'
 }
 
 describe('blog publishing', () => {
+  it('filters only published posts by a validated category', async () => {
+    const { service, db } = setup();
+    db.blogPost.findMany.mockResolvedValue([]);
+    db.blogPost.count.mockResolvedValue(0);
+    await service.list({ category: 'buying-guides' }, true);
+    expect(db.blogPost.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ status: 'PUBLISHED', category: { slug: 'buying-guides' } }) }));
+    await expect(service.list({ category: 'Not a slug!' }, true)).rejects.toThrow(BadRequestException);
+  });
   it('creates only a draft under the signed-in author and audits it', async () => {
     const { service, db, tx } = setup();
     db.blogPost.findUnique.mockResolvedValue(null);

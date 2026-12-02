@@ -1,4 +1,5 @@
-import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, HttpException, HttpStatus, Injectable, ServiceUnavailableException } from '@nestjs/common';
+import { createHash } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { AdminAuthService } from '../admin/admin-auth.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -50,6 +51,47 @@ function parseUpdate(input: unknown): Partial<BusinessProfile> {
 @Injectable()
 export class SettingsService {
   constructor(private readonly db: PrismaService, private readonly auth: AdminAuthService) {}
+
+  async sendContactMessage(input: unknown) {
+    if (!input || typeof input !== 'object' || Array.isArray(input)) throw new BadRequestException('Complete the contact form');
+    const body = input as Record<string, unknown>;
+    const topics = ['General question', 'Buying a car', 'Selling a car', 'Importing a car', 'An existing request'];
+    const fields = ['fullName', 'email', 'phone', 'topic', 'message', 'website'];
+    if (Object.keys(body).some(field => !fields.includes(field))) throw new BadRequestException('Invalid contact form fields');
+    if (body.website) return { received: true };
+    const name = typeof body.fullName === 'string' ? body.fullName.trim() : '';
+    const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+    const phone = typeof body.phone === 'string' ? body.phone.trim() : '';
+    const message = typeof body.message === 'string' ? body.message.trim() : '';
+    if (name.length < 2 || name.length > 180 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 || !topics.includes(body.topic as string) || message.length < 10 || message.length > 2000 || phone.length > 40) throw new BadRequestException('Check your name, email, subject and message');
+    const contact = await this.publicContact();
+    if (!contact.supportEmail || !process.env.RESEND_API_KEY || !process.env.ADMIN_MAIL_FROM) throw new ServiceUnavailableException('Online messages are temporarily unavailable. Please use WhatsApp or phone.');
+    const windowStart = new Date(Math.floor(Date.now() / 3600000) * 3600000);
+    const keyHash = createHash('sha256').update(`public-contact:${email}`).digest('hex');
+    const bucket = await this.db.adminRateBucket.upsert({ where: { keyHash_windowStart: { keyHash, windowStart } }, create: { keyHash, windowStart, count: 1 }, update: { count: { increment: 1 } } });
+    if (bucket.count > 5) throw new HttpException('Too many messages. Please try again later.', HttpStatus.TOO_MANY_REQUESTS);
+    const escape = (value: string) => value.replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character] ?? character);
+    let response: Response;
+    try {
+      response = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ from: process.env.ADMIN_MAIL_FROM, to: [contact.supportEmail], reply_to: email, subject: `Boss Dealer contact: ${body.topic}`, text: `From: ${name}\nEmail: ${email}\nPhone: ${phone || 'Not provided'}\nSubject: ${body.topic}\n\n${message}`, html: `<div style="font-family:Arial,sans-serif;max-width:640px;margin:auto;color:#021f4e"><div style="background:#021f4e;color:white;padding:24px"><strong>Boss Dealer</strong> · Drive Assured</div><div style="padding:24px"><h1>New contact message</h1><p><strong>From:</strong> ${escape(name)}<br><strong>Email:</strong> ${escape(email)}<br><strong>Phone:</strong> ${escape(phone || 'Not provided')}<br><strong>Subject:</strong> ${escape(body.topic as string)}</p><p style="white-space:pre-wrap">${escape(message)}</p></div></div>` }), signal: AbortSignal.timeout(10000) });
+    } catch { throw new ServiceUnavailableException('We could not send your message. Please retry or use WhatsApp.'); }
+    if (!response.ok) throw new ServiceUnavailableException('We could not send your message. Please retry or use WhatsApp.');
+    return { received: true };
+  }
+
+  async publicContact() {
+    const setting = await this.db.platformSetting.findUnique({ where: { key }, select: { value: true } });
+    const profile = safeProfile(setting?.value);
+    return {
+      businessName: profile.businessName,
+      contactPhone: profile.contactPhone,
+      officeAddress: profile.officeAddress,
+      supportEmail: profile.supportEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(profile.supportEmail) ? profile.supportEmail : null,
+      businessHours: profile.businessHours,
+      websiteUrl: profile.websiteUrl && httpsUrl(profile.websiteUrl) ? profile.websiteUrl : null,
+      socialLinks: profile.socialLinks.filter(httpsUrl),
+    };
+  }
 
   async overview(header: string) {
     await this.auth.require(header, 'settings.read');

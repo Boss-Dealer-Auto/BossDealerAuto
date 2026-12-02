@@ -1,10 +1,11 @@
-import { BadRequestException, ConflictException, HttpException, HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, HttpException, HttpStatus, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { hashToken } from '../admin/admin-auth.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { AdminAuthService } from '../admin/admin-auth.service.js';
 import { SellRequestStatus } from '../generated/prisma/enums.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { CustomersService } from '../customers/customers.service.js';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const statuses = Object.values(SellRequestStatus);
@@ -64,7 +65,7 @@ function submission(input: unknown) {
 
 @Injectable()
 export class SellRequestsService {
-  constructor(private readonly db: PrismaService, private readonly auth: AdminAuthService) {}
+  constructor(private readonly db: PrismaService, private readonly auth: AdminAuthService, private readonly customers: CustomersService) {}
 
   private async limit(key: string, max: number, minutes: number) {
     const keyHash = hashToken(`seller-submit:${key}`);
@@ -79,21 +80,66 @@ export class SellRequestsService {
     if (!rows[0] || rows[0].count > max) throw new HttpException('Try again later', HttpStatus.TOO_MANY_REQUESTS);
   }
 
-  async submit(input: unknown, ip: string) {
+  async submit(input: unknown, ip: string, header: string) {
     await this.limit(`ip:${ip}`, 10, 60);
     const { data, codes } = submission(input);
+    const session = await this.customers.session(header);
+    // The verified account identity is authoritative; a seller cannot submit a request under another email.
+    if (data.sellerEmail && String(data.sellerEmail).toLowerCase() !== session.customer.email) throw new BadRequestException('Use your verified account email');
     await this.limit(`phone:${String(data.sellerPhone).replace(/[^0-9]/g, '')}`, 3, 24 * 60);
     const documents = codes.length ? await this.db.documentType.findMany({ where: { code: { in: codes } }, select: { id: true } }) : [];
     if (documents.length !== codes.length) throw new BadRequestException('Unknown document type');
     const created = await this.db.sellRequest.create({ data: {
       reference: `SELL-${randomUUID().replaceAll('-', '').slice(0, 16).toUpperCase()}`,
       sellerName: data.sellerName as string, sellerPhone: data.sellerPhone as string,
+      customerId: session.customer.id, sellerEmail: session.customer.email,
       make: data.make as string, model: data.model as string, year: data.year as number,
       isRegisteredOwner: data.isRegisteredOwner as boolean,
-      ...(Object.fromEntries(Object.entries(data).filter(([field]) => !['sellerName', 'sellerPhone', 'make', 'model', 'year', 'isRegisteredOwner'].includes(field))) as Partial<Prisma.SellRequestCreateInput>),
+      ...(Object.fromEntries(Object.entries(data).filter(([field]) => !['sellerName', 'sellerPhone', 'sellerEmail', 'make', 'model', 'year', 'isRegisteredOwner'].includes(field))) as Partial<Prisma.SellRequestUncheckedCreateInput>),
       ...(documents.length ? { documents: { create: documents.map(doc => ({ documentTypeId: doc.id, isAvailable: true })) } } : {}),
     }, select: { reference: true, status: true, createdAt: true } });
     return created;
+  }
+
+  async publicStatus(reference: string, phone: string, ip: string) {
+    await this.limit(`status-ip:${ip}`, 30, 60);
+    if (!/^SELL-[A-F0-9]{16}$/.test(reference) || !phone || !/^\+?[0-9 ()-]{7,40}$/.test(phone)) throw new NotFoundException('Request not found');
+    const request = await this.db.sellRequest.findUnique({ where: { reference }, select: { sellerPhone: true, reference: true, status: true, createdAt: true, updatedAt: true } });
+    const normalize = (value: string) => { const digits = value.replace(/\D/g, ''); return digits.startsWith('0') && digits.length === 11 ? `234${digits.slice(1)}` : digits; };
+    if (!request || normalize(request.sellerPhone) !== normalize(phone)) throw new NotFoundException('Request not found');
+    return { reference: request.reference, status: request.status, createdAt: request.createdAt, updatedAt: request.updatedAt };
+  }
+
+  async uploadPhoto(reference: string, phone: string, file: { buffer: Buffer; size: number; mimetype: string } | undefined, ip: string) {
+    await this.limit(`photo-ip:${ip}`, 40, 60);
+    if (!/^SELL-[A-F0-9]{16}$/.test(reference) || !phone || !/^\+?[0-9 ()-]{7,40}$/.test(phone)) throw new NotFoundException('Seller request not found');
+    const request = await this.db.sellRequest.findUnique({ where: { reference }, select: { id: true, sellerPhone: true, status: true, createdAt: true } });
+    const normalize = (value: string) => { const digits = value.replace(/\D/g, ''); return digits.startsWith('0') && digits.length === 11 ? `234${digits.slice(1)}` : digits; };
+    if (!request || normalize(request.sellerPhone) !== normalize(phone)) throw new NotFoundException('Seller request not found');
+    if (request.status !== SellRequestStatus.SUBMITTED || Date.now() - request.createdAt.getTime() > 24 * 60 * 60_000) throw new ConflictException('Photo uploads are closed for this request');
+    const count = await this.db.sellRequestImage.count({ where: { sellRequestId: request.id } });
+    if (count >= 8) throw new BadRequestException('Maximum of 8 photos per request');
+    if (!file?.buffer || file.size < 1 || file.size > 5 * 1024 * 1024) throw new BadRequestException('Upload an image under 5 MB');
+    const bytes = file.buffer;
+    const jpeg = bytes.length > 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+    const png = bytes.length > 8 && bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+    const webp = bytes.length > 12 && bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP';
+    const mime = jpeg ? 'image/jpeg' : png ? 'image/png' : webp ? 'image/webp' : null;
+    if (!mime || file.mimetype !== mime) throw new BadRequestException('Upload a JPEG, PNG or WebP image');
+    const cloud = process.env.CLOUDINARY_CLOUD_NAME;
+    const key = process.env.CLOUDINARY_API_KEY;
+    const secret = process.env.CLOUDINARY_API_SECRET;
+    if (!cloud || !key || !secret || !/^[a-zA-Z0-9_-]+$/.test(cloud)) throw new ServiceUnavailableException('Image storage is not configured');
+    const form = new FormData();
+    form.set('file', new Blob([new Uint8Array(bytes)], { type: mime }), `seller.${mime.split('/')[1]}`);
+    form.set('folder', 'boss-dealer/seller-requests');
+    let response: Response;
+    try { response = await fetch(`https://api.cloudinary.com/v1_1/${cloud}/image/upload`, { method: 'POST', headers: { Authorization: `Basic ${Buffer.from(`${key}:${secret}`).toString('base64')}` }, body: form, signal: AbortSignal.timeout(20_000) }); }
+    catch { throw new ServiceUnavailableException('Image storage is temporarily unavailable'); }
+    if (!response.ok) throw new ServiceUnavailableException('Image storage rejected upload');
+    const result: unknown = await response.json().catch(() => null);
+    if (!result || typeof result !== 'object' || !('secure_url' in result) || !('public_id' in result) || typeof result.secure_url !== 'string' || typeof result.public_id !== 'string' || !result.secure_url.startsWith(`https://res.cloudinary.com/${cloud}/image/upload/`) || !result.public_id.startsWith('boss-dealer/seller-requests/')) throw new ServiceUnavailableException('Image storage returned an invalid response');
+    return this.db.sellRequestImage.create({ data: { sellRequestId: request.id, url: result.secure_url, cloudinaryPublicId: result.public_id, sortOrder: count } });
   }
 
   async list(header: string, query: Record<string, string>) {

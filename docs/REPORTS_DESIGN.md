@@ -1,12 +1,7 @@
 # Reports and analytics design handoff
 
-The Reports sidebar item opens `/dev/admin/reports`, with Inventory, Leads & sales, and Imports tabs. Each screen is responsive and uses the existing admin summary endpoints:
+The Reports group at `/dev/admin/reports` has Overview, Inventory, Leads & sales, and Imports screens. These screens call the protected reporting endpoints in [REPORTS_API.md](REPORTS_API.md), using UTC creation-date filters and aggregate daily counts. Inventory, lead, and import status totals remain all-time current snapshots. Records created in the selected period are also grouped by their current status, with an explicit label so this cannot be mistaken for historical stage movement.
 
-| Screen | Source | Displayed values |
-| --- | --- | --- |
-| Overview | Vehicle, lead, import summaries | All-time record totals |
-| Inventory | `GET /admin/vehicles/summary` | Total and current status counts |
-| Leads & sales | `GET /admin/leads/summary` | Total and current lead-stage counts |
-| Imports | `GET /admin/import-requests/summary` | Total and current milestone counts |
+Each section supports CSV export of aggregate daily counts only. Reports require a current Super Admin session. Revenue, conversion rates, historical stage movement, customer details, and staff performance require separate definitions and are not displayed by these reports. The executive dashboard at `/dev/admin` remains separate.
 
-The screens do not infer revenue, sales conversion, staff performance, reporting-period trends, or historical stage movement from current status totals. Trend and comparison panels explicitly await agreed metric definitions and time-series endpoints. CSV/PDF export needs a server-side endpoint, field policy, date filtering and permissions before an export control is added. The existing executive dashboard remains separate at `/dev/admin`.
+The overview compares daily creation counts for vehicles, leads and imports in at most 12 date groups, scaling to the selected range. Detail screens retain the exact daily counts and can download the selected section's daily counts as CSV. The UI checks date ordering and the 366-day maximum before requesting the API. Mobile navigation scrolls to expose all permitted sections, and notification toasts sit above its bottom bar.

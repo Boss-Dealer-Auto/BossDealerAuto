@@ -13,7 +13,7 @@ export class AdminRequestError extends Error { constructor(message: string, publ
 export async function adminRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = getStaffToken();
   if (!token) throw new Error("Connect a staff session to access admin records.");
-  const response = await fetch(`/api/admin-foundation/${path.replace(/^\//, "")}`, { ...options, cache: "no-store", headers: { Authorization: `Bearer ${token}`, ...(options.body ? { "Content-Type": "application/json" } : {}), ...options.headers } });
+  const response = await fetch(`/api/admin-foundation/${path.replace(/^\//, "")}`, { ...options, cache: "no-store", headers: { Authorization: `Bearer ${token}`, ...(options.body && !(options.body instanceof FormData) ? { "Content-Type": "application/json" } : {}), ...options.headers } });
   if (!response.ok) {
     if (response.status === 401 && typeof window !== 'undefined' && getStaffToken() === token) window.dispatchEvent(new CustomEvent('staff-session-expired', { detail: token }));
     let message = `Request failed (${response.status}).`;

@@ -76,6 +76,9 @@ model Vehicle {
   location     String?        @db.VarChar(160)
   description  String?        @db.Text
   features     Json?
+  featureGroups Json?          @map("feature_groups")
+  videoUrl     String?         @map("video_url") @db.Text
+  videoPublicId String?        @map("video_public_id") @db.VarChar(255)
   status       VehicleStatus  @default(DRAFT)
   isPublished  Boolean        @default(false) @map("is_published")
   isFeatured   Boolean        @default(false) @map("is_featured")
@@ -119,8 +122,11 @@ model Lead {
   createdAt DateTime   @default(now()) @map("created_at")
   updatedAt DateTime   @updatedAt @map("updated_at")
   vehicle   Vehicle?   @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  customerId String? @map("customer_id") @db.Uuid
+  customer Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
 
   @@index([vehicleId])
+    @@index([customerId, createdAt])
   @@index([status, createdAt])
   @@map("leads")
 }
@@ -153,8 +159,11 @@ model SellRequest {
   images            SellRequestImage[]
   documents         SellRequestDocument[]
   history           SellRequestActivity[]
+    customerId        String? @map("customer_id") @db.Uuid
+    customer          Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
 
   @@index([status, createdAt])
+    @@index([customerId, createdAt])
   @@map("sell_requests")
 }
 
@@ -233,8 +242,11 @@ model ImportRequest {
   createdAt         DateTime              @default(now()) @map("created_at")
   updatedAt         DateTime              @updatedAt @map("updated_at")
   history           ImportStatusHistory[]
+    customerId        String? @map("customer_id") @db.Uuid
+    customer          Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
 
   @@index([status, createdAt])
+    @@index([customerId, createdAt])
   @@index([assignedToId, createdAt])
   @@map("import_requests")
 }
@@ -502,4 +514,52 @@ model PlatformSetting {
   updatedBy   AdminUser? @relation("SettingUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
 
   @@map("platform_settings")
+}
+
+model Customer {
+  id String @id @default(uuid()) @db.Uuid
+  email String @unique @db.VarChar(254)
+  fullName String? @map("full_name") @db.VarChar(180)
+  phone String? @db.VarChar(40)
+  sellingUpdates Boolean @default(true) @map("selling_updates")
+  importUpdates Boolean @default(true) @map("import_updates")
+  enquiryUpdates Boolean @default(true) @map("enquiry_updates")
+  marketingEmails Boolean @default(false) @map("marketing_emails")
+  verifiedAt DateTime @map("verified_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  sessions CustomerSession[]
+  sellRequests SellRequest[]
+  importRequests ImportRequest[]
+  leads Lead[]
+
+  @@map("customers")
+}
+
+model CustomerChallenge {
+  id String @id @default(uuid()) @db.Uuid
+  email String @db.VarChar(254)
+  codeHash String @map("code_hash") @db.VarChar(128)
+  fullName String? @map("full_name") @db.VarChar(180)
+  phone String? @db.VarChar(40)
+  attempts Int @default(0)
+  expiresAt DateTime @map("expires_at")
+  consumedAt DateTime? @map("consumed_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([email, createdAt])
+  @@map("customer_challenges")
+}
+
+model CustomerSession {
+  id String @id @default(uuid()) @db.Uuid
+  customerId String @map("customer_id") @db.Uuid
+  tokenHash String @unique @map("token_hash") @db.VarChar(128)
+  expiresAt DateTime @map("expires_at")
+  revokedAt DateTime? @map("revoked_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId, expiresAt])
+  @@map("customer_sessions")
 }

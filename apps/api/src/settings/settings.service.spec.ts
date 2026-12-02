@@ -13,6 +13,10 @@ function setup(existing: object | null = null) {
 }
 
 describe('platform settings', () => {
+  it('publishes configured contact methods while filtering unsafe legacy links', async () => {
+    const { service } = setup({ value: { businessName: 'Boss Dealer Autos', contactPhone: '+2348012345678', supportEmail: 'help@example.com', officeAddress: 'Lagos', businessHours: 'Monday to Friday', socialLinks: ['https://instagram.com/bossdealer', 'javascript:alert(1)'], websiteUrl: 'http://unsafe.example' } });
+    await expect(service.publicContact()).resolves.toEqual({ businessName: 'Boss Dealer Autos', contactPhone: '+2348012345678', supportEmail: 'help@example.com', officeAddress: 'Lagos', businessHours: 'Monday to Friday', socialLinks: ['https://instagram.com/bossdealer'], websiteUrl: null });
+  });
   it('allows Super Admin to save validated business profile and audit changes', async () => {
     const { service, tx, auth } = setup();
     await service.updateBusiness('Bearer session', { businessName: 'Boss Dealer Autos', supportEmail: 'help@example.com' });

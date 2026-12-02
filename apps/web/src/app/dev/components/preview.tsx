@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { CarFront, Inbox, Users } from "lucide-react";
 import { BossButton } from "@/components/shared/boss-button";
+import { bossToast } from "@/components/shared/boss-toast";
 import { PageHeader } from "@/components/shared/page-header";
 import { EmptyState } from "@/components/shared/empty-state";
 import { FormSection } from "@/components/shared/form-section";
@@ -22,6 +23,7 @@ export function ComponentPreview() {
   const [filters, setFilters] = useState(emptyVehicleFilters); const [showRows, setShowRows] = useState(true);
   return <main className="mx-auto max-w-6xl space-y-8 px-4 py-8 sm:px-8"><PageHeader title="Boss Dealer components" description="Development preview · Tab through controls to inspect focus states." action={<BossButton>New listing</BossButton>} />
     <section className="space-y-4"><h2 className="text-xl font-semibold">Buttons</h2><div className="flex flex-wrap gap-3"><BossButton>I&apos;m Interested</BossButton><BossButton brandVariant="secondary">Sell Your Car</BossButton><BossButton brandVariant="outline">View Details</BossButton><BossButton loading>Saving</BossButton><BossButton disabled>Disabled</BossButton></div></section>
+    <section className="space-y-4"><h2 className="text-xl font-semibold">Notifications</h2><div className="flex flex-wrap gap-3"><BossButton onClick={() => bossToast.success("Vehicle saved successfully.")}>Success toast</BossButton><BossButton brandVariant="outline" onClick={() => bossToast.error("Could not save the vehicle. Please try again.")}>Error toast</BossButton><BossButton brandVariant="outline" onClick={() => bossToast.warning("Add a photo before publishing.")}>Warning toast</BossButton><BossButton brandVariant="outline" onClick={() => bossToast.info("Your draft is only visible to staff.")}>Info toast</BossButton></div></section>
     <section className="space-y-4"><h2 className="text-xl font-semibold">Vehicle status badges</h2><div className="flex flex-wrap gap-2">{(["available", "reserved", "sold", "draft", "archived"] as VehicleStatus[]).map(status => <VehicleStatusBadge key={status} status={status} />)}</div><h3 className="font-medium">Request status badges</h3><div className="flex flex-wrap gap-2">{(["new", "in_progress", "completed", "cancelled"] as const).map(status => <RequestStatusBadge key={status} status={status} />)}</div></section>
     <section className="space-y-4"><h2 className="text-xl font-semibold">Vehicle cards</h2><div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"><VehicleCard vehicle={vehicle} action={<BossButton brandVariant="outline">View Details</BossButton>} /><VehicleCard vehicle={{ ...vehicle, id: "demo-2", model: "Corolla", status: "sold" }} /></div></section>
     <VehicleFilter value={filters} onChange={setFilters} onReset={() => setFilters(emptyVehicleFilters)} makes={["Toyota", "Honda", "Mercedes-Benz"]} />

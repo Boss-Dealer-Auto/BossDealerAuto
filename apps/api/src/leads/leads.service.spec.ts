@@ -1,3 +1,4 @@
+import type { CustomersService } from '../customers/customers.service.js';
 import { describe, expect, it, vi } from 'vitest';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { LeadsService } from './leads.service.js';
@@ -9,7 +10,7 @@ describe('LeadsService', () => {
   function setup(found: boolean) {
     const create = vi.fn().mockResolvedValue({ id: 'lead-id', status: 'NEW', createdAt: new Date('2026-01-01') });
     const db = { vehicle: { findFirst: vi.fn().mockResolvedValue(found ? { id: vehicleId } : null) }, lead: { create } };
-    return { service: new LeadsService(db as unknown as PrismaService, {} as VehiclesService), db, create };
+    return { service: new LeadsService(db as unknown as PrismaService, {} as VehiclesService, { session: vi.fn() } as unknown as CustomersService), db, create };
   }
 
   it('only submits interest for a published available vehicle and returns no contact details', async () => {
@@ -32,3 +33,4 @@ describe('LeadsService', () => {
     expect(create).not.toHaveBeenCalled();
   });
 });
+

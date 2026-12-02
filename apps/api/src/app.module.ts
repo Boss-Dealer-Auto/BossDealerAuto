@@ -11,6 +11,8 @@ import { ImportsModule } from './imports/imports.module.js';
 import { SellRequestsModule } from './sell-requests/sell-requests.module.js';
 import { BlogModule } from './blog/blog.module.js';
 import { SettingsModule } from './settings/settings.module.js';
+import { ReportsModule } from './reports/reports.module.js';
+import { CustomersModule } from './customers/customers.module.js';
 
 @Module({
   imports: [
@@ -24,6 +26,8 @@ import { SettingsModule } from './settings/settings.module.js';
     SellRequestsModule,
     BlogModule,
     SettingsModule,
+    ReportsModule,
+    CustomersModule,
   ],
   controllers: [AppController],
   providers: [AppService],
