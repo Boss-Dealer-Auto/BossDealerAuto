@@ -1,10 +1,11 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { ArrowRight, Menu, Search, X } from 'lucide-react';
 import { BrandLogo } from '@/components/shared/brand-logo';
+import { NotificationInbox } from '@/components/shared/notification-inbox';
 import { CustomerAccountMenu } from '@/components/customer/customer-account-menu';
 
 const links = [
@@ -20,6 +21,8 @@ const links = [
 export function PublicShell({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const path = usePathname();
+  const [year, setYear] = useState<number | null>(null);
+  useEffect(() => { setYear(new Date().getFullYear()); }, []);
   return <div className="flex min-h-screen flex-col bg-white text-site-ink">
     <a href="#main-content" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-2 focus:z-50 focus:rounded-lg focus:bg-white focus:p-3">Skip to content</a>
     <header className="relative z-20 border-b border-site-line bg-white shadow-[0_1px_0_0_rgba(2,31,78,.03)]">
@@ -27,7 +30,8 @@ export function PublicShell({ children }: { children: ReactNode }) {
         <Link href="/" aria-label="Boss Dealer Autos home" onClick={() => setOpen(false)} className="shrink-0 rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-blue"><BrandLogo compact /></Link>
         <nav className="hidden items-center gap-0.5 lg:flex" aria-label="Main navigation">{links.map(link => <Link key={link.href} href={link.href} aria-current={path === link.href ? 'page' : undefined} className={`rounded-lg px-2 py-2 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-brand-blue xl:px-2.5 xl:text-[13px] ${path === link.href ? 'bg-blue-50 text-brand-blue' : 'text-brand-navy hover:bg-site-canvas hover:text-brand-blue'}`}>{link.label}</Link>)}</nav>
         <div className="flex items-center gap-2">
-          <Link href="/vehicles" aria-label="Search cars" className="inline-flex size-11 items-center justify-center rounded-lg border border-site-line text-brand-navy hover:text-brand-blue lg:hidden"><Search size={19}/></Link>
+          {!path.startsWith("/account") && <Link href="/vehicles" aria-label="Search cars" className="inline-flex size-11 items-center justify-center rounded-lg border border-site-line text-brand-navy hover:text-brand-blue lg:hidden"><Search size={19}/></Link>}
+          {path.startsWith("/account") && <NotificationInbox compact />}
           <CustomerAccountMenu />
           <Link href="/vehicles" className="hidden min-h-11 items-center gap-2 rounded-lg bg-brand-blue px-4 text-sm font-bold text-white hover:bg-brand-navy xl:inline-flex">Browse cars <ArrowRight size={17}/></Link>
           <button type="button" aria-label={open ? 'Close navigation' : 'Open navigation'} aria-expanded={open} aria-controls="public-mobile-navigation" className="inline-flex size-11 items-center justify-center rounded-lg border border-site-line text-brand-navy lg:hidden" onClick={() => setOpen(value => !value)}>{open ? <X size={22}/> : <Menu size={22}/>}</button>
@@ -43,7 +47,7 @@ export function PublicShell({ children }: { children: ReactNode }) {
         <nav aria-label="Your account" className="flex flex-col items-start gap-3 text-sm"><h2 className="mb-2 font-bold text-white">Your account</h2><Link href="/account" className="text-blue-100 hover:text-white">Account overview</Link><Link href="/account#selling" className="text-blue-100 hover:text-white">Selling requests</Link><Link href="/account#imports" className="text-blue-100 hover:text-white">Import requests</Link><Link href="/account/settings" className="text-blue-100 hover:text-white">Profile & settings</Link></nav>
         <nav aria-label="About and help" className="flex flex-col items-start gap-3 text-sm"><h2 className="mb-2 font-bold text-white">About & help</h2><Link href="/about" className="text-blue-100 hover:text-white">About us</Link><Link href="/contact" className="text-blue-100 hover:text-white">Contact us</Link><Link href="/vehicles" className="text-blue-100 hover:text-white">Browse showroom</Link></nav>
       </div>
-      <div className="border-t border-white/15"><div className="mx-auto flex max-w-[1320px] flex-wrap items-center justify-between gap-2 px-4 py-6 text-xs text-blue-100 sm:px-5 lg:px-6"><span>© {new Date().getFullYear()} Boss Dealer Autos. All rights reserved.</span><span>Drive Assured</span></div></div>
+      <div className="border-t border-white/15"><div className="mx-auto flex max-w-[1320px] flex-wrap items-center justify-between gap-2 px-4 py-6 text-xs text-blue-100 sm:px-5 lg:px-6"><span>© {year} Boss Dealer Autos. All rights reserved.</span><span>Drive Assured</span></div></div>
     </footer>
   </div>;
 }

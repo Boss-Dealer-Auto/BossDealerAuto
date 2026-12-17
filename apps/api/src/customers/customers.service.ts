@@ -1,6 +1,8 @@
+import { verifyGoogleToken } from './google-token.js';
 import { BadRequestException, HttpException, HttpStatus, Injectable, Logger, NotFoundException, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { randomBytes, randomInt, randomUUID, timingSafeEqual, createHmac, createHash } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { CustomerUpdateMailService } from './customer-update-mail.service.js';
 import { staffMail } from '../admin/mail-template.js';
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -57,14 +59,36 @@ export class CustomersService {
     if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) { await this.db.customerChallenge.updateMany({ where: { id: challenge.id, consumedAt: null, expiresAt: { gt: new Date() }, attempts: { lt: 5 } }, data: { attempts: { increment: 1 } } }); throw new UnauthorizedException('Code expired or invalid'); }
     const consumed = await this.db.customerChallenge.updateMany({ where: { id: challenge.id, consumedAt: null, expiresAt: { gt: new Date() }, attempts: { lt: 5 } }, data: { consumedAt: new Date() } });
     if (!consumed.count) throw new UnauthorizedException('Code expired or invalid');
-    const customer = await this.db.customer.upsert({ where: { email: challenge.email }, create: { email: challenge.email, fullName: challenge.fullName, phone: challenge.phone, verifiedAt: new Date() }, update: { verifiedAt: new Date() } });
+    return this.verifiedAccount(challenge.email, challenge.fullName, challenge.phone);
+  }
+  private async verifiedAccount(email: string, fullName: string | null, phone: string | null) {
+    const existingCustomer = await this.db.customer.findUnique({ where: { email: email }, select: { id: true } });
+    const customer = await this.db.customer.upsert({ where: { email: email }, create: { email: email, fullName: fullName, phone: phone, verifiedAt: new Date() }, update: { verifiedAt: new Date() } });
     // Only a verified email can claim legacy guest requests. Never match by unverified phone.
     await this.db.sellRequest.updateMany({ where: { customerId: null, sellerEmail: { equals: customer.email, mode: 'insensitive' } }, data: { customerId: customer.id } });
     await this.db.importRequest.updateMany({ where: { customerId: null, email: { equals: customer.email, mode: 'insensitive' } }, data: { customerId: customer.id } });
     await this.db.lead.updateMany({ where: { customerId: null, email: { equals: customer.email, mode: 'insensitive' } }, data: { customerId: customer.id } });
     const token = randomBytes(32).toString('base64url');
     await this.db.customerSession.create({ data: { customerId: customer.id, tokenHash: tokenHash(token), expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60_000) } });
+    if (!existingCustomer) await new CustomerUpdateMailService(this.db).notice(customer.email, 'Welcome to Boss Dealer Autos', 'Your account is ready. You can now track vehicle enquiries, selling requests and imports in your personal garage.', `welcome:${customer.id}`);
     return { token, customer: { id: customer.id, email: customer.email, fullName: customer.fullName, phone: customer.phone } };
+  }
+  async google(body: unknown, ip: string) {
+    const data = input(body);
+    if (Object.keys(data).some(key => key !== 'credential') || typeof data.credential !== 'string' || data.credential.length > 10000) throw new BadRequestException('Invalid Google credential');
+    const audience = process.env.GOOGLE_CLIENT_ID;
+    if (!audience) throw new ServiceUnavailableException('Google sign-in is not configured');
+    await this.limit(`google-ip:${ip}`, 20, 60);
+    let payload;
+    try { payload = await verifyGoogleToken(data.credential, audience); }
+    catch { throw new UnauthorizedException('Google sign-in failed. Please try again.'); }
+    if (!payload?.sub || !payload.email || payload.email_verified !== true) throw new UnauthorizedException('Use a verified Google email');
+    // Google is authoritative for Gmail and verified Workspace domains. Other
+    // addresses must use our email-code flow to prove current mailbox ownership.
+    if (!payload.email.toLowerCase().endsWith('@gmail.com') && !payload.hd) throw new UnauthorizedException('Please use the email code option for this email address');
+    const email = emailOf(payload.email);
+    await this.limit(`google-email:${email}`, 10, 60);
+    return this.verifiedAccount(email, payload.name?.slice(0, 180) || null, null);
   }
   async session(header: string | undefined) {
     const match = /^Bearer (\S+)$/i.exec(header ?? '');
@@ -166,6 +190,7 @@ export class CustomersService {
       mileagePreference: mileage == null ? null : mileage as number,
       preferredCountry: text('preferredCountry', 100), location: text('location', 160), notes: text('notes', 2000),
     }, select: { reference: true, status: true, createdAt: true } });
+    await new CustomerUpdateMailService(this.db).submitted('imports', customer.email, created.reference);
     return created;
   }
   async importDetail(header: string | undefined, reference: string) {
@@ -193,5 +218,16 @@ export class CustomersService {
     } });
     if (!request) throw new NotFoundException('Selling request not found');
     return request;
+  }
+  async enquiry(header: string | undefined, id: string) {
+    const { customer } = await this.session(header);
+    if (!/^[0-9a-f-]{36}$/i.test(id)) throw new NotFoundException('Enquiry not found');
+    const enquiry = await this.db.lead.findFirst({ where: { id, customerId: customer.id }, select: {
+      id: true, status: true, message: true, createdAt: true, updatedAt: true,
+      vehicle: { select: { make: true, model: true, year: true, slug: true } },
+    } });
+    if (!enquiry) throw new NotFoundException('Enquiry not found');
+    const changes = await this.db.auditLog.findMany({ where: { entityType: 'Lead', entityId: id, action: 'lead.status' }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { newValues: true, createdAt: true } });
+    return { ...enquiry, history: changes.map(change => ({ status: (change.newValues as { status?: string } | null)?.status, createdAt: change.createdAt })).filter(change => change.status) };
   }
 }

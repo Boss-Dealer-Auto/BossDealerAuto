@@ -6,6 +6,7 @@ import { AdminAuthService } from '../admin/admin-auth.service.js';
 import { SellRequestStatus } from '../generated/prisma/enums.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { CustomersService } from '../customers/customers.service.js';
+import { CustomerUpdateMailService } from '../customers/customer-update-mail.service.js';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const statuses = Object.values(SellRequestStatus);
@@ -65,7 +66,7 @@ function submission(input: unknown) {
 
 @Injectable()
 export class SellRequestsService {
-  constructor(private readonly db: PrismaService, private readonly auth: AdminAuthService, private readonly customers: CustomersService) {}
+  constructor(private readonly db: PrismaService, private readonly auth: AdminAuthService, private readonly customers: CustomersService, private readonly mail: CustomerUpdateMailService) {}
 
   private async limit(key: string, max: number, minutes: number) {
     const keyHash = hashToken(`seller-submit:${key}`);
@@ -98,6 +99,7 @@ export class SellRequestsService {
       ...(Object.fromEntries(Object.entries(data).filter(([field]) => !['sellerName', 'sellerPhone', 'sellerEmail', 'make', 'model', 'year', 'isRegisteredOwner'].includes(field))) as Partial<Prisma.SellRequestUncheckedCreateInput>),
       ...(documents.length ? { documents: { create: documents.map(doc => ({ documentTypeId: doc.id, isAvailable: true })) } } : {}),
     }, select: { reference: true, status: true, createdAt: true } });
+    await this.mail.submitted('selling', session.customer.email, created.reference);
     return created;
   }
 
@@ -158,7 +160,7 @@ export class SellRequestsService {
       where.OR = [{ reference: { contains: search, mode: 'insensitive' } }, { sellerName: { contains: search, mode: 'insensitive' } }, { sellerPhone: { contains: search } }, { make: { contains: search, mode: 'insensitive' } }, { model: { contains: search, mode: 'insensitive' } }];
     }
     const [items, total] = await this.db.$transaction([
-      this.db.sellRequest.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], skip: (page - 1) * pageSize, take: pageSize }),
+      this.db.sellRequest.findMany({ where, include: { owner: { select: { id: true, fullName: true } } }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], skip: (page - 1) * pageSize, take: pageSize }),
       this.db.sellRequest.count({ where }),
     ]);
     return { items, total, page, pageSize };
@@ -173,7 +175,7 @@ export class SellRequestsService {
 
   async detail(header: string, id: string) {
     await this.auth.require(header, 'sell_requests.read');
-    const result = await this.db.sellRequest.findUnique({ where: { id: requestId(id) }, include: { images: { orderBy: { sortOrder: 'asc' } }, documents: { include: { documentType: { select: { code: true, label: true } } } }, history: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], include: { actor: { select: { id: true, fullName: true } } } } } });
+    const result = await this.db.sellRequest.findUnique({ where: { id: requestId(id) }, include: { owner: { select: { id: true, fullName: true } }, images: { orderBy: { sortOrder: 'asc' } }, documents: { include: { documentType: { select: { code: true, label: true } } } }, history: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], include: { actor: { select: { id: true, fullName: true } } } } } });
     if (!result) throw new NotFoundException('Seller request not found');
     return result;
   }
@@ -188,7 +190,7 @@ export class SellRequestsService {
     if (next !== SellRequestStatus.OFFER_MADE && body.offerPrice !== undefined) throw new BadRequestException('Offer price is only accepted when making an offer');
     const price = body.offerPrice;
     if (next === SellRequestStatus.OFFER_MADE && (typeof price !== 'string' || !/^(?:[1-9]\d{0,12})(?:\.\d{1,2})?$/.test(price))) throw new BadRequestException('A positive NGN offerPrice is required');
-    return this.db.$transaction(async tx => {
+    const updated = await this.db.$transaction(async tx => {
       const current = await tx.sellRequest.findUnique({ where: { id }, select: { status: true } });
       if (!current) throw new NotFoundException('Seller request not found');
       if (!transitions[current.status].includes(next)) throw new ConflictException('Invalid seller review transition');
@@ -198,6 +200,8 @@ export class SellRequestsService {
       await tx.auditLog.create({ data: { actorId, action: 'sell.status', entityType: 'SellRequest', entityId: id, oldValues: { status: current.status }, newValues: { status: next, ...(next === SellRequestStatus.OFFER_MADE ? { offerPrice: price as string } : {}) } } });
       return tx.sellRequest.findUniqueOrThrow({ where: { id } });
     });
+    await this.mail.status('selling', updated.customerId, updated.reference, updated.status);
+    return updated;
   }
 
   async note(header: string, id: string, input: unknown) {

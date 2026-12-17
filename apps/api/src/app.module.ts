@@ -1,3 +1,5 @@
+import { NotificationsController } from './notifications/notifications.controller.js';
+import { NotificationsService } from './notifications/notifications.service.js';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { AppController } from './app.controller.js';
@@ -13,6 +15,8 @@ import { BlogModule } from './blog/blog.module.js';
 import { SettingsModule } from './settings/settings.module.js';
 import { ReportsModule } from './reports/reports.module.js';
 import { CustomersModule } from './customers/customers.module.js';
+import { DashboardModule } from './dashboard/dashboard.module.js';
+import { SupportModule } from './support/support.module.js';
 
 @Module({
   imports: [
@@ -28,8 +32,10 @@ import { CustomersModule } from './customers/customers.module.js';
     SettingsModule,
     ReportsModule,
     CustomersModule,
+    DashboardModule,
+    SupportModule,
   ],
-  controllers: [AppController],
-  providers: [AppService],
+  controllers: [AppController, NotificationsController],
+  providers: [AppService, NotificationsService],
 })
 export class AppModule {}

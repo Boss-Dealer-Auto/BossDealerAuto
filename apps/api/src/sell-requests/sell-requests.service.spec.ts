@@ -4,6 +4,7 @@ import { SellRequestsService } from './sell-requests.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { AdminAuthService } from '../admin/admin-auth.service.js';
 import type { CustomersService } from '../customers/customers.service.js';
+import type { CustomerUpdateMailService } from '../customers/customer-update-mail.service.js';
 
 const id = '11111111-1111-4111-8111-111111111111';
 function setup(status = 'UNDER_REVIEW') {
@@ -11,7 +12,7 @@ function setup(status = 'UNDER_REVIEW') {
   const db = { ...tx, documentType: { findMany: vi.fn().mockResolvedValue([]) }, $queryRaw: vi.fn().mockResolvedValue([{ count: 1 }]), $transaction: vi.fn(async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx)) };
   const auth = { require: vi.fn().mockResolvedValue(id) };
   const customers = { session: vi.fn().mockResolvedValue({ customer: { id, email: 'ada@example.com' } }) };
-  return { service: new SellRequestsService(db as unknown as PrismaService, auth as unknown as AdminAuthService, customers as unknown as CustomersService), tx, auth, db };
+  return { service: new SellRequestsService(db as unknown as PrismaService, auth as unknown as AdminAuthService, customers as unknown as CustomersService, { status: vi.fn(), submitted: vi.fn() } as unknown as CustomerUpdateMailService), tx, auth, db };
 }
 
 describe('seller review', () => {

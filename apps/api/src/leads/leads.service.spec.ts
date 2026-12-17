@@ -4,13 +4,14 @@ import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { LeadsService } from './leads.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { VehiclesService } from '../vehicles/vehicles.service.js';
+import type { CustomerUpdateMailService } from '../customers/customer-update-mail.service.js';
 
 describe('LeadsService', () => {
   const vehicleId = '11111111-1111-4111-8111-111111111111';
   function setup(found: boolean) {
     const create = vi.fn().mockResolvedValue({ id: 'lead-id', status: 'NEW', createdAt: new Date('2026-01-01') });
     const db = { vehicle: { findFirst: vi.fn().mockResolvedValue(found ? { id: vehicleId } : null) }, lead: { create } };
-    return { service: new LeadsService(db as unknown as PrismaService, {} as VehiclesService, { session: vi.fn() } as unknown as CustomersService), db, create };
+    return { service: new LeadsService(db as unknown as PrismaService, {} as VehiclesService, { session: vi.fn() } as unknown as CustomersService, { status: vi.fn(), submitted: vi.fn() } as unknown as CustomerUpdateMailService), db, create };
   }
 
   it('only submits interest for a published available vehicle and returns no contact details', async () => {

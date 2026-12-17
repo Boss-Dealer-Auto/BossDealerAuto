@@ -3,6 +3,7 @@ import { BadRequestException, ConflictException, NotFoundException } from '@nest
 import { ImportsService } from './imports.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { AdminAuthService } from '../admin/admin-auth.service.js';
+import type { CustomerUpdateMailService } from '../customers/customer-update-mail.service.js';
 
 const id = '11111111-1111-4111-8111-111111111111';
 function setup(status = 'SUBMITTED') {
@@ -12,7 +13,7 @@ function setup(status = 'SUBMITTED') {
   };
   const db = { ...tx, $transaction: vi.fn(async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx)) };
   const auth = { require: vi.fn().mockResolvedValue(id) };
-  return { service: new ImportsService(db as unknown as PrismaService, auth as unknown as AdminAuthService), tx, auth, db };
+  return { service: new ImportsService(db as unknown as PrismaService, auth as unknown as AdminAuthService, { status: vi.fn(), submitted: vi.fn() } as unknown as CustomerUpdateMailService), tx, auth, db };
 }
 
 describe('import operations', () => {

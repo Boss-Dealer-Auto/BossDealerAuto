@@ -11,6 +11,8 @@ export class CustomersController {
   @Post('auth/start') start(@Body() body: unknown, @Req() req: Request) { return this.customers.start(body, req.ip ?? 'unknown'); }
   @ApiOperation({ summary: 'Verify email code and create a customer session' })
   @Post('auth/verify') verify(@Body() body: unknown, @Req() req: Request) { return this.customers.verify(body, req.ip ?? 'unknown'); }
+  @ApiOperation({ summary: 'Sign up or sign in with a verified Google ID token' })
+  @Post('auth/google') google(@Body() body: unknown, @Req() req: Request) { return this.customers.google(body, req.ip ?? 'unknown'); }
   @ApiBearerAuth('customer-session')
   @Post('auth/logout') logout(@Headers('authorization') header: string) { return this.customers.logout(header); }
   @ApiBearerAuth('customer-session')
@@ -25,6 +27,8 @@ export class CustomersController {
   @Get('dashboard') dashboard(@Headers('authorization') header: string) { return this.customers.dashboard(header); }
   @ApiBearerAuth('customer-session')
   @Get('selling/:reference') selling(@Headers('authorization') header: string, @Param('reference') reference: string) { return this.customers.selling(header, reference); }
+  @ApiBearerAuth('customer-session')
+  @Get('enquiries/:id') enquiry(@Headers('authorization') header: string, @Param('id') id: string) { return this.customers.enquiry(header, id); }
   @ApiBearerAuth('customer-session')
   @ApiOperation({ summary: 'Submit a vehicle import enquiry linked to the signed-in customer' })
   @Post('imports') createImport(@Headers('authorization') header: string, @Body() body: unknown, @Req() req: Request) { return this.customers.createImport(header, body, req.ip ?? 'unknown'); }

@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, ArrowRight, Check, Mail, ShieldCheck } from "lucide-react";
+import { GoogleAuth } from "@/components/customer/google-auth";
 import { BrandLogo } from "@/components/shared/brand-logo";
 import { customerRequest, CUSTOMER_TOKEN_KEY } from "@/lib/customer-account";
 
@@ -21,15 +22,22 @@ export function CustomerAuth({ mode }: { mode: "create" | "sign-in" }) {
   const fieldStyle = "mt-2 block h-12 w-full rounded-xl border border-[#dce4f0] bg-white px-4 text-[15px] text-[#10213b] outline-none transition focus:border-[#004cff] focus:ring-4 focus:ring-[#004cff]/10";
   const labelStyle = "block text-[13px] font-semibold text-[#10213b]";
 
+  function complete(token: string) {
+    sessionStorage.setItem(CUSTOMER_TOKEN_KEY, token);
+    const next = new URLSearchParams(window.location.search).get("next");
+    const target = next && /^\/(?![\/\\])/.test(next) && !/[\\\x00-\x1f]/.test(next) ? next : "/account";
+    router.replace(target); router.refresh();
+  }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy) return;
     setError("");
     setBusy(true);
     try {
       if (!challengeId) {
         const result = await customerRequest<{ challengeId: string }>("auth/start", {
           method: "POST",
-          body: JSON.stringify({ email, ...(isCreating ? { fullName, phone } : {}) }),
+          body: JSON.stringify({ email: email.trim(), ...(isCreating ? { fullName: fullName.trim(), phone: phone.trim() } : {}) }),
         });
         setChallengeId(result.challengeId);
       } else {
@@ -37,10 +45,7 @@ export function CustomerAuth({ mode }: { mode: "create" | "sign-in" }) {
           method: "POST",
           body: JSON.stringify({ challengeId, code }),
         });
-        sessionStorage.setItem(CUSTOMER_TOKEN_KEY, result.token);
-        const next = new URLSearchParams(window.location.search).get("next");
-        router.replace(next?.startsWith("/") && !next.startsWith("//") ? next : "/account");
-        router.refresh();
+        complete(result.token);
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not continue. Try again.");
@@ -99,19 +104,20 @@ export function CustomerAuth({ mode }: { mode: "create" | "sign-in" }) {
             {verifying ? <>Enter the six-digit code we sent to <strong className="break-all font-semibold text-[#10213b]">{email}</strong>. It expires in 10 minutes.</> : isCreating ? "A few details and an email code are all you need to get started." : "Enter your email and we’ll send you a secure sign-in code."}
           </p>
 
+          {!verifying && <GoogleAuth onSuccess={complete} />}
           <form onSubmit={submit} className="mt-8 space-y-5">
             {verifying ? (
               <label className={labelStyle} htmlFor="customer-code">
                 Verification code
-                <input id="customer-code" required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))} className={`${fieldStyle} text-center text-xl tracking-[.45em]`} placeholder="000000" autoFocus />
+                <input id="customer-code" disabled={busy} required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))} className={`${fieldStyle} text-center text-xl tracking-[.45em]`} placeholder="000000" autoFocus />
               </label>
             ) : (
               <>
                 {isCreating && <>
-                  <label className={labelStyle} htmlFor="customer-name">Full name<input id="customer-name" required autoComplete="name" value={fullName} onChange={(event) => setFullName(event.target.value)} className={fieldStyle} placeholder="Your full name" /></label>
-                  <label className={labelStyle} htmlFor="customer-phone">Phone number<input id="customer-phone" required type="tel" autoComplete="tel" value={phone} onChange={(event) => setPhone(event.target.value)} className={fieldStyle} placeholder="+234 800 000 0000" /></label>
+                  <label className={labelStyle} htmlFor="customer-name">Full name<input id="customer-name" disabled={busy} minLength={2} maxLength={180} required autoComplete="name" value={fullName} onChange={(event) => setFullName(event.target.value)} className={fieldStyle} placeholder="Your full name" /></label>
+                  <label className={labelStyle} htmlFor="customer-phone">Phone number<input id="customer-phone" disabled={busy} maxLength={40} required type="tel" autoComplete="tel" value={phone} onChange={(event) => setPhone(event.target.value)} className={fieldStyle} placeholder="+234 800 000 0000" /></label>
                 </>}
-                <label className={labelStyle} htmlFor="customer-email">Email address<input id="customer-email" required type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} className={fieldStyle} placeholder="you@example.com" /><span className="mt-2 block text-xs font-normal leading-5 text-[#697891]">We use this address to verify your account and keep your requests together.</span></label>
+                <label className={labelStyle} htmlFor="customer-email">Email address<input id="customer-email" disabled={busy} maxLength={254} required type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} className={fieldStyle} placeholder="you@example.com" /><span className="mt-2 block text-xs font-normal leading-5 text-[#697891]">We use this address to verify your account and keep your requests together.</span></label>
               </>
             )}
             {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm leading-6 text-red-700">{error}</p>}
@@ -121,11 +127,11 @@ export function CustomerAuth({ mode }: { mode: "create" | "sign-in" }) {
             </button>
           </form>
           {verifying ? (
-            <button type="button" onClick={() => { setChallengeId(""); setCode(""); setError(""); }} className="mt-5 self-start text-sm font-semibold text-[#004cff] hover:underline">Use a different email or request a new code</button>
+            <button type="button" disabled={busy} onClick={() => { setChallengeId(""); setCode(""); setError(""); }} className="mt-5 self-start text-sm font-semibold text-[#004cff] hover:underline">Use a different email or request a new code</button>
           ) : (
             <p className="mt-6 border-t border-[#e8edf5] pt-6 text-center text-sm text-[#53627a]">
               {isCreating ? "Already have an account?" : "New to Boss Dealer?"}{" "}
-              <Link href={isCreating ? "/account/sign-in" : "/account/create"} className="font-bold text-[#004cff] hover:underline">{isCreating ? "Sign in" : "Create an account"}</Link>
+              <Link onClick={event => { const next = new URLSearchParams(window.location.search).get("next"); if (next) { event.preventDefault(); router.push(`${isCreating ? "/account/sign-in" : "/account/create"}?next=${encodeURIComponent(next)}`); } }} href={isCreating ? "/account/sign-in" : "/account/create"} className="font-bold text-[#004cff] hover:underline">{isCreating ? "Sign in" : "Create an account"}</Link>
             </p>
           )}
         </div>
