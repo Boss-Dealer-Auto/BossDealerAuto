@@ -1,0 +1,7 @@
+# About and Contact screens
+
+`/about` uses the Boss Dealer profile's Drive Assured purpose, vision, mission and values, but presents only the three first-MVP journeys: buying, selling and importing a vehicle. Repair, parts, consulting and roadside services in the broader company profile are not promoted as live site journeys until those products are scoped and implemented.
+
+`/contact` now submits the visitor's name, email, optional phone, topic and message to `POST /api/v1/contact/messages`. The API validates the fields, limits messages per email address to five per hour and delivers the message by Resend to the `supportEmail` configured in business Settings, using `ADMIN_MAIL_FROM` and `RESEND_API_KEY`. A success response is returned only when the email provider accepts the message; the form retains the fields and shows an error on delivery failure. This is email delivery, not a stored contact inbox or guaranteed human reply. Without a configured recipient or email provider, the form returns a clear unavailable error and the visitor can still call or use WhatsApp. `GET /api/v1/contact` supplies the public phone, email, address, hours and social links. Vehicle enquiries still start from their listing; selling and import requests use their dedicated forms.
+
+Public contact data is edited by Super Admin under Settings. Existing callers that use only `contactPhone` or `officeAddress` can keep reading those fields.

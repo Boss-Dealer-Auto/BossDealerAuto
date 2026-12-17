@@ -1,3 +1,4 @@
+import { CustomerUpdateMailService } from '../customers/customer-update-mail.service.js';
 import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { randomBytes, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
@@ -133,6 +134,7 @@ export class AdminService {
       await tx.adminChallenge.updateMany({ where: { adminUserId: record.adminUserId, consumedAt: null }, data: { consumedAt: new Date() } });
       await tx.auditLog.create({ data: { actorId: record.adminUserId, action: 'admin.password.reset', entityType: 'AdminUser', entityId: record.adminUserId } });
     });
+    await new CustomerUpdateMailService(this.db).notice(record.adminUser.email, 'Your password was reset', 'Your staff password was reset. If you did not make this change, contact your administrator immediately.', `password-reset:${record.id}`);
     return { reset: true, next: 'LOGIN_MFA_REQUIRED' };
   }
 
@@ -151,6 +153,7 @@ export class AdminService {
       await tx.adminSession.updateMany({ where: { adminUserId: session.adminUserId, id: { not: session.id }, revokedAt: null }, data: { revokedAt: new Date() } });
       await tx.auditLog.create({ data: { actorId: session.adminUserId, action: 'admin.password.changed', entityType: 'AdminUser', entityId: session.adminUserId } });
     });
+    await new CustomerUpdateMailService(this.db).notice(session.adminUser.email, 'Your password changed', 'Your staff password was changed. If you did not make this change, contact your administrator immediately.', `password-change:${session.adminUserId}:${Date.now()}`);
     return { changed: true };
   }
   async startRotation(header: string | undefined, input: unknown, ip: string) {
@@ -191,7 +194,7 @@ export class AdminService {
     const data = body(input); exact(data, ['method', 'code']);
     if (data.method !== 'EMAIL' && data.method !== 'TOTP' || data.method === session.adminUser.mfaMethod) throw new BadRequestException('Invalid verification method');
     const user = await this.db.adminUser.findUnique({ where: { id: session.adminUserId } });
-    if (!user?.isActive) throw new UnauthorizedException('Invalid verification');
+    if (!user?.isActive || user.mfaMethod !== session.adminUser.mfaMethod || user.mfaEnrolledAt?.getTime() !== session.adminUser.mfaEnrolledAt?.getTime()) throw new UnauthorizedException('Invalid verification');
     const method = data.method as 'EMAIL' | 'TOTP';
     const emailRecord = method === 'EMAIL' ? await this.mfa.methodEmailCode(user.id, data.code) : null;
     const { matchingStep } = await import('./mfa-crypto.js');
@@ -213,6 +216,7 @@ export class AdminService {
       await tx.adminEmailCode.updateMany({ where: { adminUserId: user.id, consumedAt: null }, data: { consumedAt: new Date() } });
       await tx.auditLog.create({ data: { actorId: user.id, action: 'admin.mfa.method-changed', entityType: 'AdminUser', entityId: user.id, newValues: { method } } });
     });
+    await new CustomerUpdateMailService(this.db).notice(user.email, 'Your sign-in security changed', 'Your staff verification method was changed. If you did not make this change, contact your administrator immediately.', `mfa-change:${user.id}:${Date.now()}`);
     return { changed: true, method: data.method, recoveryCodes, next: 'LOGIN_MFA_REQUIRED' };
   }
   async confirmRotation(header: string | undefined, input: unknown, ip: string) {

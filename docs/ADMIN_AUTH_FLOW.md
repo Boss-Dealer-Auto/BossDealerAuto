@@ -15,6 +15,8 @@ Frontend routes live under `/dev/admin/`. The API uses `/api/v1/`; the web rewri
 
 Set `RESEND_API_KEY`, `ADMIN_MAIL_FROM` (a verified sender) and `FRONTEND_URL` for invitation, password-reset, and email MFA delivery. Email MFA enrollment and sending return 503 when mail is not configured or delivery fails. Codes are six digits, expire after five minutes, and have attempt and send rate limits. Configure a production frontend URL before production invitations; current links intentionally target the `/dev/admin/` screens.
 
+Staff emails use the shared Boss Dealer Autos HTML layout and a plain-text fallback for invitation, reset and verification messages. The legacy `ADMIN_MFA_CONSOLE_OTP` switch is ignored; codes are never printed to the API console. Restart the API after updating environment settings. Resend requires a verified sending domain/address for `ADMIN_MAIL_FROM`; delivery to an inbox must be confirmed with the provider before relying on email MFA.
+
 Apply the `20261125120000_admin_email_mfa` migration and regenerate Prisma before running this version of the API. Existing enrolled staff retain Google Authenticator as their method. Do not run an older API version against the new email method; older session checks require a TOTP secret.
 
 The development frontend stores a completed bearer session and the pending MFA challenge in tab-scoped `sessionStorage`; a challenge cannot access protected endpoints. Before production, move the full session to a secure HttpOnly cookie with CSRF protection and server-side route guards. The role preview selector is not an authorization mechanism.

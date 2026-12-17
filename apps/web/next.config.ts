@@ -7,6 +7,7 @@ const nextConfig: NextConfig = {
       { source: '/api/inventory/:path*', destination: `${origin}/api/v1/admin/vehicles/:path*` },
       { source: '/api/admin-foundation/:path*', destination: `${origin}/api/v1/:path*` },
       { source: '/api/leads-admin/:path*', destination: `${origin}/api/v1/admin/leads/:path*` },
+      { source: '/api/public/:path*', destination: `${origin}/api/v1/:path*` },
     ];
   },
   /* config options here */

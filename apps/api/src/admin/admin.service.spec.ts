@@ -61,3 +61,16 @@ describe('Admin foundation', () => {
     expect(db.adminUser.findUnique).not.toHaveBeenCalled();
   });
 });
+
+
+describe('MFA method changes', () => {
+  it('rejects confirmation when the account method changed after session verification', async () => {
+    const enrolled = new Date();
+    const transaction = vi.fn();
+    const db = { adminUser: { findUnique: vi.fn().mockResolvedValue({ id: 'user', isActive: true, mfaMethod: 'TOTP', mfaEnrolledAt: enrolled }) }, $transaction: transaction };
+    const auth = { session: vi.fn().mockResolvedValue({ adminUserId: 'user', adminUser: { mfaMethod: 'EMAIL', mfaEnrolledAt: enrolled } }) };
+    const service = new AdminService(db as unknown as PrismaService, auth as unknown as AdminAuthService, { limit: vi.fn() } as never, {} as never, {} as never);
+    await expect(service.confirmMethodChange('Bearer token', { method: 'TOTP', code: '123456' }, '127.0.0.1')).rejects.toThrow(UnauthorizedException);
+    expect(transaction).not.toHaveBeenCalled();
+  });
+});

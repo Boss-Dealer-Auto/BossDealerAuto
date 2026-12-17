@@ -76,6 +76,9 @@ model Vehicle {
   location     String?        @db.VarChar(160)
   description  String?        @db.Text
   features     Json?
+  featureGroups Json?          @map("feature_groups")
+  videoUrl     String?         @map("video_url") @db.Text
+  videoPublicId String?        @map("video_public_id") @db.VarChar(255)
   status       VehicleStatus  @default(DRAFT)
   isPublished  Boolean        @default(false) @map("is_published")
   isFeatured   Boolean        @default(false) @map("is_featured")
@@ -108,6 +111,11 @@ model VehicleImage {
 }
 
 model Lead {
+  ownerId String? @map("owner_id") @db.Uuid
+  owner AdminUser? @relation("LeadOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  followUps LeadFollowUp[]
+  @@index([ownerId, status])
+  supportCases SupportCase[]
   id        String     @id @default(uuid()) @db.Uuid
   vehicleId String?    @map("vehicle_id") @db.Uuid
   fullName  String     @map("full_name") @db.VarChar(180)
@@ -119,13 +127,19 @@ model Lead {
   createdAt DateTime   @default(now()) @map("created_at")
   updatedAt DateTime   @updatedAt @map("updated_at")
   vehicle   Vehicle?   @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  customerId String? @map("customer_id") @db.Uuid
+  customer Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
 
   @@index([vehicleId])
+    @@index([customerId, createdAt])
   @@index([status, createdAt])
   @@map("leads")
 }
 
 model SellRequest {
+  ownerId String? @map("owner_id") @db.Uuid
+  owner AdminUser? @relation("SellOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  @@index([ownerId, status])
   id                String                @id @default(uuid()) @db.Uuid
   reference         String                @unique @db.VarChar(40)
   sellerName        String                @map("seller_name") @db.VarChar(180)
@@ -153,8 +167,11 @@ model SellRequest {
   images            SellRequestImage[]
   documents         SellRequestDocument[]
   history           SellRequestActivity[]
+    customerId        String? @map("customer_id") @db.Uuid
+    customer          Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
 
   @@index([status, createdAt])
+    @@index([customerId, createdAt])
   @@map("sell_requests")
 }
 
@@ -208,6 +225,7 @@ model SellRequestDocument {
 }
 
 model ImportRequest {
+  supportCases SupportCase[]
   id                String                @id @default(uuid()) @db.Uuid
   reference         String                @unique @db.VarChar(40)
   customerName      String                @map("customer_name") @db.VarChar(180)
@@ -233,8 +251,11 @@ model ImportRequest {
   createdAt         DateTime              @default(now()) @map("created_at")
   updatedAt         DateTime              @updatedAt @map("updated_at")
   history           ImportStatusHistory[]
+    customerId        String? @map("customer_id") @db.Uuid
+    customer          Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
 
   @@index([status, createdAt])
+    @@index([customerId, createdAt])
   @@index([assignedToId, createdAt])
   @@map("import_requests")
 }
@@ -303,6 +324,11 @@ model BlogPost {
 }
 
 model AdminUser {
+  ownedLeads Lead[] @relation("LeadOwner")
+  ownedSellRequests SellRequest[] @relation("SellOwner")
+  leadFollowUps LeadFollowUp[] @relation("LeadFollowOwner")
+  supportCases SupportCase[] @relation("SupportOwner")
+  supportFollowUps SupportFollowUp[] @relation("FollowUpOwner")
   id             String                @id @default(uuid()) @db.Uuid
   fullName       String                @map("full_name") @db.VarChar(180)
   email          String                @unique @db.VarChar(254)
@@ -502,4 +528,130 @@ model PlatformSetting {
   updatedBy   AdminUser? @relation("SettingUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
 
   @@map("platform_settings")
+}
+
+model Customer {
+  supportCases SupportCase[]
+  supportFollowUps SupportFollowUp[]
+  id String @id @default(uuid()) @db.Uuid
+  email String @unique @db.VarChar(254)
+  fullName String? @map("full_name") @db.VarChar(180)
+  phone String? @db.VarChar(40)
+  sellingUpdates Boolean @default(true) @map("selling_updates")
+  importUpdates Boolean @default(true) @map("import_updates")
+  enquiryUpdates Boolean @default(true) @map("enquiry_updates")
+  marketingEmails Boolean @default(false) @map("marketing_emails")
+  verifiedAt DateTime @map("verified_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  sessions CustomerSession[]
+  sellRequests SellRequest[]
+  importRequests ImportRequest[]
+  leads Lead[]
+
+  @@map("customers")
+}
+
+model CustomerChallenge {
+  id String @id @default(uuid()) @db.Uuid
+  email String @db.VarChar(254)
+  codeHash String @map("code_hash") @db.VarChar(128)
+  fullName String? @map("full_name") @db.VarChar(180)
+  phone String? @db.VarChar(40)
+  attempts Int @default(0)
+  expiresAt DateTime @map("expires_at")
+  consumedAt DateTime? @map("consumed_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([email, createdAt])
+  @@map("customer_challenges")
+}
+
+model CustomerSession {
+  id String @id @default(uuid()) @db.Uuid
+  customerId String @map("customer_id") @db.Uuid
+  tokenHash String @unique @map("token_hash") @db.VarChar(128)
+  expiresAt DateTime @map("expires_at")
+  revokedAt DateTime? @map("revoked_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId, expiresAt])
+  @@map("customer_sessions")
+}
+
+model AppNotification {
+ id String @id @db.Uuid
+ audience String
+ recipient String
+ title String
+ message String
+ href String
+ eventKey String @map("event_key")
+ readAt DateTime? @map("read_at") @db.Timestamptz
+ createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+ @@unique([audience, recipient, eventKey])
+ @@index([audience, recipient, createdAt(sort: Desc)], map: "app_notifications_inbox")
+ @@map("app_notifications")
+}
+
+model SupportCase {
+  id String @id @default(uuid()) @db.Uuid
+  customerId String @map("customer_id") @db.Uuid
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  subject String @db.VarChar(240)
+  description String @db.Text
+  category String @default("GENERAL") @db.VarChar(20)
+  priority String @default("NORMAL") @db.VarChar(20)
+  status String @default("OPEN") @db.VarChar(30)
+  ownerId String? @map("owner_id") @db.Uuid
+  owner AdminUser? @relation("SupportOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  leadId String? @map("lead_id") @db.Uuid
+  lead Lead? @relation(fields: [leadId], references: [id], onDelete: Restrict)
+  importRequestId String? @map("import_request_id") @db.Uuid
+  importRequest ImportRequest? @relation(fields: [importRequestId], references: [id], onDelete: Restrict)
+  resolvedAt DateTime? @map("resolved_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  followUps SupportFollowUp[]
+  @@index([status, createdAt])
+  @@index([customerId, createdAt])
+  @@index([ownerId, status])
+  @@map("support_cases")
+}
+
+model SupportFollowUp {
+  id String @id @default(uuid()) @db.Uuid
+  customerId String @map("customer_id") @db.Uuid
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  caseId String? @map("case_id") @db.Uuid
+  supportCase SupportCase? @relation(fields: [caseId], references: [id], onDelete: Restrict)
+  title String @db.VarChar(240)
+  notes String? @db.Text
+  dueAt DateTime @map("due_at") @db.Timestamptz
+  ownerId String? @map("owner_id") @db.Uuid
+  owner AdminUser? @relation("FollowUpOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  status String @default("PENDING") @db.VarChar(20)
+  completedAt DateTime? @map("completed_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  @@index([status, dueAt])
+  @@index([customerId, createdAt])
+  @@map("support_follow_ups")
+}
+
+model LeadFollowUp {
+ id String @id @default(uuid()) @db.Uuid
+ leadId String @map("lead_id") @db.Uuid
+ ownerId String @map("owner_id") @db.Uuid
+ title String @db.VarChar(240)
+ dueAt DateTime @map("due_at")
+ status String @default("PENDING") @db.VarChar(20)
+ updatedAt DateTime @updatedAt @map("updated_at")
+ createdAt DateTime @default(now()) @map("created_at")
+ lead Lead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+ owner AdminUser @relation("LeadFollowOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+ @@index([ownerId, status, dueAt])
+ @@index([leadId, createdAt])
+ @@map("lead_follow_ups")
 }

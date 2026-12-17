@@ -69,6 +69,12 @@ export class BlogService {
     await this.auth.require(header, 'blog.read');
     return this.db.blogCategory.findMany({ orderBy: { name: 'asc' }, select: { id: true, name: true, slug: true } });
   }
+  async publishedCategories() {
+    return this.db.blogCategory.findMany({
+      where: { posts: { some: { status: BlogPostStatus.PUBLISHED, publishedAt: { lte: new Date() } } } },
+      orderBy: { name: 'asc' }, select: { name: true, slug: true },
+    });
+  }
   async list(query: Record<string, string>, published = false) {
     const page = query.page === undefined ? 1 : Number(query.page);
     const pageSize = query.pageSize === undefined ? 20 : Number(query.pageSize);
@@ -82,6 +88,10 @@ export class BlogService {
       const search = query.search.trim();
       if (!search || search.length > 100) throw new BadRequestException('Invalid search');
       where.OR = [{ title: { contains: search, mode: 'insensitive' } }, { excerpt: { contains: search, mode: 'insensitive' } }, { slug: { contains: search, mode: 'insensitive' } }];
+    }
+    if (published && query.category !== undefined) {
+      if (typeof query.category !== 'string' || !slugPattern.test(query.category) || query.category.length > 140) throw new BadRequestException('Invalid category');
+      where.category = { slug: query.category };
     }
     const select = published ? { id: true, title: true, slug: true, excerpt: true, featuredImageUrl: true, publishedAt: true, category: { select: { name: true, slug: true } }, author: { select: { fullName: true } } } as const : undefined;
     const items = published

@@ -11,7 +11,7 @@ export class LeadsController {
 
   @ApiOperation({ summary: 'Submit buyer interest in a published available vehicle' })
   @ApiBody({ schema: { type: 'object', required: ['vehicleId', 'fullName', 'phone'], additionalProperties: false, properties: { vehicleId: { type: 'string', format: 'uuid' }, fullName: { type: 'string', example: 'Ada Okafor' }, phone: { type: 'string', example: '+2348012345678' }, email: { type: 'string', format: 'email' }, message: { type: 'string' } } } })
-  @Post('leads') submit(@Body() body: unknown) { return this.leads.submit(body); }
+  @Post('leads') submit(@Body() body: unknown, @Headers('authorization') header: string) { return this.leads.submit(body, header); }
 
   @ApiBearerAuth('staff-session')
   @ApiOperation({ summary: 'List and filter leads (leads.read)' })

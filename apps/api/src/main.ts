@@ -17,6 +17,7 @@ async function bootstrap() {
     .setDescription('Public catalogue and staff inventory operations. Administrative routes require a valid staff session and vehicle permission.')
     .setVersion('1.0.0')
     .addBearerAuth({ type: 'http', scheme: 'bearer', bearerFormat: 'session token' }, 'staff-session')
+    .addBearerAuth({ type: 'http', scheme: 'bearer', bearerFormat: 'customer session' }, 'customer-session')
     .build();
   const document = SwaggerModule.createDocument(app, openApi);
   SwaggerModule.setup('api/docs', app, document, { jsonDocumentUrl: 'api/openapi.json' });

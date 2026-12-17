@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Headers, Patch, Query } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Patch, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiBody, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { SettingsService } from './settings.service.js';
 
@@ -27,4 +27,17 @@ export class SettingsController {
   @ApiQuery({ name: 'page', required: false, type: Number })
   @ApiQuery({ name: 'pageSize', required: false, type: Number })
   @Get('history') history(@Headers('authorization') header: string, @Query() query: Record<string, string>) { return this.settings.history(header, query); }
+}
+
+@ApiTags('Public contact')
+@Controller()
+export class PublicContactController {
+  constructor(private readonly settings: SettingsService) {}
+
+  @ApiOperation({ summary: 'Public business contact and opening information configured in Settings' })
+  @Get('contact') contact() { return this.settings.publicContact(); }
+
+  @ApiOperation({ summary: 'Send a general customer message to the configured support inbox' })
+  @ApiBody({ schema: { type: 'object', required: ['fullName', 'email', 'topic', 'message'], properties: { fullName: { type: 'string', maxLength: 180 }, email: { type: 'string', format: 'email' }, phone: { type: 'string', maxLength: 40 }, topic: { type: 'string', enum: ['General question', 'Buying a car', 'Selling a car', 'Importing a car', 'An existing request'] }, message: { type: 'string', maxLength: 2000 }, website: { type: 'string', description: 'Leave empty; spam trap' } } } })
+  @Post('contact/messages') message(@Body() body: unknown) { return this.settings.sendContactMessage(body); }
 }

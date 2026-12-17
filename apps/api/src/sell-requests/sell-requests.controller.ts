@@ -1,5 +1,6 @@
-import { Body, Controller, Get, Headers, Param, Patch, Post, Query, Req } from '@nestjs/common';
-import { ApiBearerAuth, ApiBody, ApiOperation, ApiParam, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { Body, Controller, Get, Headers, Param, Patch, Post, Query, Req, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { ApiBearerAuth, ApiBody, ApiConsumes, ApiOperation, ApiParam, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { SellRequestsService } from './sell-requests.service.js';
 import type { Request } from 'express';
 
@@ -12,7 +13,18 @@ export class SellRequestsController {
 
   @ApiOperation({ summary: 'Public seller vehicle submission (rate limited)' })
   @ApiBody({ schema: { type: 'object', required: ['sellerName', 'sellerPhone', 'make', 'model', 'year', 'isRegisteredOwner'], additionalProperties: false, properties: { sellerName: { type: 'string', example: 'Ada Okafor' }, sellerPhone: { type: 'string', example: '+2348012345678' }, sellerEmail: { type: 'string', format: 'email' }, sellerLocation: { type: 'string' }, make: { type: 'string' }, model: { type: 'string' }, trim: { type: 'string' }, year: { type: 'integer' }, mileage: { type: 'integer' }, transmission: { type: 'string' }, fuelType: { type: 'string' }, colour: { type: 'string' }, condition: { type: 'string' }, isRegisteredOwner: { type: 'boolean' }, ownerRelationship: { type: 'string' }, expectedPrice: { type: 'string', example: '12000000.00' }, description: { type: 'string' }, availableDocumentCodes: { type: 'array', items: { type: 'string', example: 'registration' } } } } })
-  @Post('sell-requests') submit(@Body() body: unknown, @Req() request: Request) { return this.service.submit(body, request.ip ?? 'unknown'); }
+  @Post('sell-requests') submit(@Body() body: unknown, @Headers('authorization') header: string, @Req() request: Request) { return this.service.submit(body, request.ip ?? 'unknown', header); }
+
+  @ApiOperation({ summary: 'Check seller request progress with reference and seller phone' })
+  @Get('sell-requests/:reference/status') publicStatus(@Param('reference') reference: string, @Headers('x-seller-phone') phone: string, @Req() request: Request) { return this.service.publicStatus(reference, phone, request.ip ?? 'unknown'); }
+
+  @ApiOperation({ summary: 'Public seller photo upload for a submitted request; requires matching seller phone, max 8 photos' })
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({ schema: { type: 'object', required: ['file'], properties: { file: { type: 'string', format: 'binary' } } } })
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 0 } }))
+  @Post('sell-requests/:reference/images') uploadPhoto(@Param('reference') reference: string, @Headers('x-seller-phone') phone: string, @UploadedFile() file: { buffer: Buffer; size: number; mimetype: string } | undefined, @Req() request: Request) {
+    return this.service.uploadPhoto(reference, phone, file, request.ip ?? 'unknown');
+  }
 
   @ApiOperation({ summary: 'Paginated seller intake queue (sell_requests.read)' })
   @ApiQuery({ name: 'page', required: false, type: Number })

@@ -21,6 +21,7 @@ export const vehicleInputSchema: SchemaObject = {
     location: { type: 'string', nullable: true },
     description: { type: 'string', nullable: true },
     features: { type: 'array', items: { type: 'string' }, nullable: true },
+    featureGroups: { type: 'object', nullable: true, additionalProperties: { type: 'array', items: { type: 'string' } }, description: 'Keys: performance, comfort, safety, climate. Grouped features visible on the public vehicle page.' },
     isFeatured: { type: 'boolean', default: false },
   },
 };

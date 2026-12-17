@@ -1,4 +1,6 @@
 export const permissions = [
+  { code: 'support.read', description: 'View customer directory, cases and follow-ups' },
+  { code: 'support.manage', description: 'Manage customer support cases and follow-ups' },
   { code: 'vehicles.read', description: 'View vehicle inventory' },
   { code: 'vehicles.manage', description: 'Create and manage vehicle inventory' },
   { code: 'leads.read', description: 'View customer leads' },
@@ -27,6 +29,8 @@ export const roles = [
     code: 'sales_admin_staff',
     name: 'Sales/Admin Staff',
     permissionCodes: [
+      'support.read',
+      'support.manage',
       'vehicles.read',
       'vehicles.manage',
       'leads.read',
@@ -68,6 +72,7 @@ export const blogCategories = [
 ] as const;
 
 export const salesPermissionPrefixes = [
+  'support.',
   'vehicles.',
   'leads.',
   'sell_requests.',

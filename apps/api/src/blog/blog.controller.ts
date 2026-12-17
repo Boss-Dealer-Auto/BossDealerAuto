@@ -12,6 +12,8 @@ export class BlogController {
 
   @ApiOperation({ summary: 'Public published article list' })
   @Get('blog/posts') published(@Query() query: Record<string, string>) { return this.blog.list(query, true); }
+  @ApiOperation({ summary: 'Categories containing published articles' })
+  @Get('blog/categories') publishedCategories() { return this.blog.publishedCategories(); }
   @ApiOperation({ summary: 'Public published article by slug' })
   @Get('blog/posts/:slug') publishedDetail(@Param('slug') slug: string) { return this.blog.publicDetail(slug); }
 

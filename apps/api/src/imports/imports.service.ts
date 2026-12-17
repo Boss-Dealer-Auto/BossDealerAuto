@@ -3,6 +3,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { AdminAuthService } from '../admin/admin-auth.service.js';
 import { ImportRequestStatus } from '../generated/prisma/enums.js';
 import type { Prisma } from '../generated/prisma/client.js';
+import { CustomerUpdateMailService } from '../customers/customer-update-mail.service.js';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const stages = Object.values(ImportRequestStatus);
@@ -13,7 +14,7 @@ function requestId(id: string) {
 
 @Injectable()
 export class ImportsService {
-  constructor(private readonly db: PrismaService, private readonly auth: AdminAuthService) {}
+  constructor(private readonly db: PrismaService, private readonly auth: AdminAuthService, private readonly mail: CustomerUpdateMailService) {}
 
   async list(header: string, query: Record<string, string>) {
     await this.auth.require(header, 'import_requests.read');
@@ -109,6 +110,7 @@ export class ImportsService {
       await tx.auditLog.create({ data: { actorId, action: 'import.status', entityType: 'ImportRequest', entityId: id, oldValues: { status: current.status }, newValues: { status: next } } });
       return tx.importRequest.findUniqueOrThrow({ where: { id } });
     });
+    await this.mail.status('imports', updated.customerId, updated.reference, updated.status);
     return updated;
   }
 }

@@ -5,7 +5,7 @@ export type Vehicle = {
   price: string; currency: string; mileage: number | null; condition: string | null;
   transmission: string | null; fuelType: string | null; engine: string | null;
   colour: string | null; vin: string | null; location: string | null; description: string | null;
-  features: string[] | null; isFeatured: boolean; status: VehicleStatus; isPublished: boolean;
+  features: string[] | null; featureGroups: Record<string, string[]> | null; videoUrl: string | null; videoPublicId: string | null; isFeatured: boolean; status: VehicleStatus; isPublished: boolean;
   images: VehicleImage[]; createdAt: string; updatedAt: string;
 };
 export type VehicleList = { items: Vehicle[]; total: number; page: number; pageSize: number };
@@ -19,7 +19,7 @@ export async function inventoryRequest<T>(path = '', options: RequestInit = {}):
   if (!token) throw new Error('Enter a staff session token to access inventory.');
   const response = await fetch(`/api/inventory${path}`, {
     ...options, cache: 'no-store',
-    headers: { Authorization: `Bearer ${token}`, ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...options.headers },
+    headers: { Authorization: `Bearer ${token}`, ...(options.body && !(options.body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}), ...options.headers },
   });
   if (!response.ok) {
     if (response.status === 401 && typeof window !== 'undefined' && getStaffToken() === token) window.dispatchEvent(new CustomEvent('staff-session-expired', { detail: token }));

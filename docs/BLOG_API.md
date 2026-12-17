@@ -6,8 +6,9 @@ Base path `/api/v1`. Staff routes require a valid bearer AdminSession. Super Adm
 
 | Method | Route | Access | Purpose |
 | --- | --- | --- | --- |
-| GET | `/blog/posts?page=1&pageSize=20&search=car` | Public | Published article cards only |
+| GET | `/blog/posts?page=1&pageSize=20&search=car&category=buying-guides` | Public | Published article cards only; category slug filter optional |
 | GET | `/blog/posts/:slug` | Public | Published article body |
+| GET | `/blog/categories` | Public | Categories containing published articles `{ name, slug }[]` |
 | GET | `/admin/blog/categories` | `blog.read` | Seeded categories `{ id, name, slug }[]` |
 | GET | `/admin/blog/posts?page=1&pageSize=20&status=DRAFT&search=car` | `blog.read` | All statuses, paginated |
 | GET | `/admin/blog/summary` | `blog.read` | Counts for DRAFT, PUBLISHED, ARCHIVED |
@@ -18,5 +19,5 @@ Base path `/api/v1`. Staff routes require a valid bearer AdminSession. Super Adm
 
 Create body: `{ "title": "Buying a used car", "slug": "buying-a-used-car", "excerpt": "A quick guide", "content": "Article text", "categoryId": "<uuid>", "featuredImageUrl": "https://example.com/image.jpg", "seoTitle": "Used car guide", "metaDescription": "Buying advice" }`. Only `title` and `slug` are required for a draft; update accepts any nonempty subset of these fields. Optional fields may be cleared with `null`. Slugs must be unique lowercase letters, numbers, and hyphens. Categories must exist. A featured image must have an HTTPS URL; the protected image upload route stores media in Cloudinary when configured.
 
-Status body: `{ "status": "PUBLISHED" }`. Publishing requires a nonempty excerpt and body. Returning to draft or archiving clears `publishedAt`, removing the post from public routes. Edits and status changes generate audit events. Frontend blog screens are currently previews and still need API wiring.
+Status body: `{ "status": "PUBLISHED" }`. Publishing requires a nonempty excerpt and body. Returning to draft or archiving clears `publishedAt`, removing the post from public routes. Edits and status changes generate audit events. The public Blog index and article detail screens consume these published routes. Article bodies are displayed as text with paragraph breaks, so staff content is never interpreted as unsafe HTML.
 
